@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Portal GRPP Ventures</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
@@ -15,9 +16,9 @@
 
 <main id="tela-login" class="login" hidden>
   <form id="form-login" class="login-card" autocomplete="on">
-    <div class="marca">
-      <div class="mark">G</div>
-      <div><div class="hd-title">Portal GRPP Ventures</div><div class="hd-sub">Ferramentas internas da equipe</div></div>
+    <div class="login-topo">
+      <img class="logo" src="assets/logo-grpp-preto.png" alt="GRPP Ventures">
+      <span class="slogan">Tudo acontece aqui</span>
     </div>
     <label class="campo">E-mail<input id="l-email" type="email" autocomplete="username" required></label>
     <label class="campo">Senha<input id="l-senha" type="password" autocomplete="current-password" required></label>
@@ -32,79 +33,235 @@
   <header class="topo">
     <div class="wrap topo-in">
       <div class="marca">
-        <div class="mark">G</div>
-        <div><div class="hd-title">Portal GRPP Ventures</div><div class="hd-sub">Ferramentas internas da equipe</div></div>
+        <img class="logo" src="assets/logo-grpp-preto.png" alt="GRPP Ventures">
+        <span class="sep"></span><span class="rotulo">Portal</span>
       </div>
       <div class="acoes">
+        <span class="quem" id="quem"></span>
         <a id="btn-admin" class="btn" href="admin/" hidden>Painel admin</a>
         <button id="btn-sair" class="btn" type="button">Sair</button>
       </div>
     </div>
   </header>
   <main class="wrap">
-    <div class="ola"><h1 id="ola"></h1><p id="ola-sub" class="sub"></p></div>
-    <input id="busca" class="busca" type="search" placeholder="Buscar ferramenta…" autocomplete="off">
+    <div class="ola">
+      <span class="slogan">Tudo acontece aqui</span>
+      <h1 id="ola"></h1>
+      <p id="ola-sub" class="sub"></p>
+    </div>
+    <div class="busca-linha">
+      <input id="busca" class="busca" type="search" placeholder="Buscar ferramenta ou evento…" autocomplete="off">
+      <span class="dica-busca" id="dica-busca"></span>
+    </div>
     <div id="secoes"></div>
+    <div class="removidos" id="removidos"></div>
   </main>
 </div>
 
+<dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
+
 <script src="assets/portal.js"></script>
 <script>
-const SECOES = [['rh', 'RH'], ['financeiro', 'Financeiro'], ['area', 'Área']];
-let VAULT = null;
+const SECOES = [
+  ['rh', 'RH', 'Feedbacks, ouvidoria e assuntos de pessoas'],
+  ['financeiro', 'Financeiro', 'Suas notas fiscais e pagamentos'],
+  ['area', 'Área', 'Dashboards e ferramentas do seu time'],
+];
+const DIAS_AUTO_ARQUIVO = 15; // eventos realizados há mais de 15 dias vão sozinhos para Arquivados
+let VAULT = null, S = null, PREFS = null;
+const DADOS = {}; // id da ferramenta → { ok, d } dos dashboards de evento
 
-function erroLogin(msg) { $('l-erro').hidden = !msg; $('l-erro').textContent = msg || ''; }
-
-function mostrarLogin(msg) {
-  $('carregando').hidden = true; $('tela-portal').hidden = true; $('tela-login').hidden = false;
-  erroLogin(msg); $('l-email').focus();
+// ---------- regras de exibição ----------
+const removido = f => PREFS.removidos.includes(f.id);
+function arquivado(f) {
+  if (PREFS.arquivados.includes(f.id)) return true;
+  const d = DADOS[f.id]?.d;
+  if (d && !PREFS.fixados.includes(f.id)) { const dias = diasAte(d.data); return dias != null && dias < -DIAS_AUTO_ARQUIVO; }
+  return false;
+}
+function ordemItens(a, b) {
+  const ea = ehEvento(a), eb = ehEvento(b);
+  if (ea !== eb) return ea ? -1 : 1;
+  if (ea) {
+    const da = diasAte(DADOS[a.id]?.d?.data), db = diasAte(DADOS[b.id]?.d?.data);
+    const grupo = x => x == null ? 2 : x >= 0 ? 0 : 1;
+    if (grupo(da) !== grupo(db)) return grupo(da) - grupo(db);
+    if (da != null && db != null && da !== db) return da >= 0 ? da - db : db - da; // próximos primeiro; depois os mais recentes
+  }
+  return a.nome.localeCompare(b.nome, 'pt-BR');
 }
 
-function mostrarPortal() {
-  $('carregando').hidden = true; $('tela-login').hidden = true; $('tela-portal').hidden = false;
-  const primeiro = String(VAULT.nome || '').split(' ')[0];
-  $('ola').textContent = primeiro ? `Olá, ${primeiro}` : 'Olá';
-  $('ola-sub').textContent = [VAULT.cargo, VAULT.area].filter(Boolean).join(' · ') || 'Suas ferramentas liberadas';
-  $('btn-admin').hidden = !VAULT.admin;
-  render();
-}
-
-const card = f => `
-  <a class="card s-${esc(f.secao)}" href="${esc(f.url)}" target="_blank" rel="noopener">
+// ---------- cards ----------
+const botaoMais = f => `<button class="mais" type="button" data-menu="${esc(f.id)}" aria-label="Opções">⋯</button>`;
+function cardSimples(f, arq) {
+  return `<div style="position:relative"><a class="card s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
     <span class="ic">${esc(iniciais(f.nome))}</span>
     <span class="tx"><b>${esc(f.nome)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</span>
-    <span class="seta">↗</span>
-  </a>`;
-const grade = itens => `<div class="grade">${itens.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(card).join('')}</div>`;
+  </a>${botaoMais(f)}</div>`;
+}
+function cardEvento(f, arq) {
+  const st = DADOS[f.id], d = st?.d, carregando = !st, falhou = st && !st.ok;
+  const sk = carregando ? ' esqueleto' : '';
+  const dias = d ? diasAte(d.data) : null;
+  const chip = dias == null ? '' : dias > 0 ? '<span class="ev-chip">Em vendas</span>' : dias === 0 ? '<span class="ev-chip hoje">É hoje</span>' : '<span class="ev-chip passou">Realizado</span>';
+  const quando = dias == null ? '' : dias > 1 ? `faltam ${dias} dias` : dias === 1 ? 'é amanhã' : dias === 0 ? 'é hoje' : dias === -1 ? 'foi ontem' : `foi há ${-dias} dias`;
+  const dataBR = d?.data ? d.data.split('-').reverse().join('/') : '';
+  const pct = d?.meta && d.ingressos != null ? Math.min(100, d.ingressos / d.meta * 100) : null;
+  return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
+    <div class="ev-topo">
+      <div><div class="ev-nome">${esc(d?.nome || f.nome.replace(/^dashboard\s+/i, ''))}</div>
+        <div class="ev-data${sk}">${esc(dataBR || (carregando ? '00/00/0000' : f.desc || ''))}</div>
+        <div class="ev-quando">${esc(quando)}</div></div>
+      ${chip}
+    </div>
+    ${falhou ? `<div class="ev-num"><span>Números</span><b style="font-size:13px;font-weight:500;color:var(--text3)">Não foi possível ler agora</b></div>` : `
+    <div class="ev-nums">
+      <div class="ev-num"><span>Faturamento</span><b class="${sk.trim()}">${carregando ? 'R$ 00,0 mil' : brlCurto(d.receita)}</b></div>
+      <div class="ev-num"><span>Ingressos</span><b class="${sk.trim()}">${carregando ? '000' : numBR(d.ingressos)}${d?.meta ? ` <small>/ ${numBR(d.meta)}</small>` : ''}</b></div>
+    </div>
+    ${pct != null ? `<div class="ev-barra" title="${Math.round(pct)}% da meta de público"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}`}
+    <div class="ev-rodape"><span>${d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span><span class="abrir">Abrir dashboard ↗</span></div>
+  </a>${botaoMais(f)}</div>`;
+}
+function grades(itens, arq) {
+  itens.sort(ordemItens);
+  const ev = itens.filter(ehEvento), out = itens.filter(f => !ehEvento(f));
+  return (ev.length ? `<div class="grade eventos">${ev.map(f => cardEvento(f, arq)).join('')}</div>` : '')
+    + (out.length ? `<div class="grade"${ev.length ? ' style="margin-top:14px"' : ''}>${out.map(f => cardSimples(f, arq)).join('')}</div>` : '');
+}
 
+// ---------- render ----------
 function render() {
   const q = $('busca').value.trim().toLowerCase();
-  const todas = (VAULT.ferramentas || []).filter(f => linkSeguro(f.url));
-  const fs = todas.filter(f => !q || [f.nome, f.desc, f.area].join(' ').toLowerCase().includes(q));
+  const todas = (VAULT.ferramentas || []).filter(f => linkSeguro(f.url) && !removido(f));
+  const casa = f => !q || [f.nome, f.desc, f.area, DADOS[f.id]?.d?.nome].join(' ').toLowerCase().includes(q);
+  const ativas = todas.filter(f => !arquivado(f) && casa(f));
+  const arquivadas = todas.filter(f => arquivado(f));
   let html = '';
-  for (const [id, nome] of SECOES) {
-    const itens = fs.filter(f => f.secao === id);
+  for (const [id, nome, desc] of SECOES) {
+    const itens = ativas.filter(f => f.secao === id);
     if (!itens.length) continue;
-    html += `<section class="secao s-${id}"><h2>${nome} <span class="cont">${itens.length}</span></h2>`;
+    html += `<section class="secao s-${id}"><div class="secao-cab"><h2>${nome} <span class="cont">${itens.length}</span></h2><span class="secao-desc">${desc}</span></div>`;
     if (id === 'area') {
       const porArea = {};
       for (const f of itens) (porArea[f.area || 'Geral'] ||= []).push(f);
       const minha = VAULT.area || '';
       const nomes = Object.keys(porArea).sort((a, b) => (b === minha) - (a === minha) || a.localeCompare(b, 'pt-BR'));
-      for (const a of nomes) {
-        html += `<h3 class="subarea">${esc(a)}${a === minha ? '<span class="tag">Sua área</span>' : ''}</h3>` + grade(porArea[a]);
-      }
-    } else html += grade(itens);
+      for (const a of nomes) html += `<h3 class="subarea">${esc(a)}${a === minha ? '<span class="tag">Sua área</span>' : ''}</h3>` + grades(porArea[a]);
+    } else html += grades(itens);
     html += '</section>';
   }
+  const arqAchados = q ? arquivadas.filter(casa) : [];
+  if (arqAchados.length) html += `<section class="secao s-arquivo"><div class="secao-cab"><h2>Arquivados <span class="cont">${arqAchados.length}</span></h2><span class="secao-desc">Só aparecem na busca</span></div>${grades(arqAchados, true)}</section>`;
   if (!html) html = todas.length
-    ? `<p class="vazio">Nenhuma ferramenta encontrada para “${esc(q)}”.</p>`
+    ? `<p class="vazio">${q ? `Nada encontrado para “${esc(q)}”.` : 'Tudo arquivado por aqui. Use a busca para achar o que você arquivou.'}</p>`
     : `<p class="vazio">Ainda não há ferramentas liberadas para você. Fale com o administrador do portal.</p>`;
   $('secoes').innerHTML = html;
+  $('dica-busca').textContent = !q && arquivadas.length ? `${arquivadas.length} ${arquivadas.length === 1 ? 'item arquivado aparece' : 'itens arquivados aparecem'} só na busca` : '';
+  const rem = (VAULT.ferramentas || []).filter(removido);
+  $('removidos').innerHTML = rem.length ? `${rem.length} ${rem.length === 1 ? 'item removido' : 'itens removidos'} do seu painel · <button class="btn link" type="button" id="ver-removidos">ver e restaurar</button>` : '';
+  if (rem.length) $('ver-removidos').onclick = mostrarRemovidos;
 }
 
+// ---------- números ao vivo dos dashboards de evento ----------
+async function carregarEventos() {
+  const evs = (VAULT.ferramentas || []).filter(f => ehEvento(f) && linkSeguro(f.url));
+  await Promise.all(evs.map(async f => {
+    try { DADOS[f.id] = { ok: true, d: await dadosEvento(f.url) }; }
+    catch (e) { if (!DADOS[f.id]?.ok) DADOS[f.id] = { ok: false }; }
+  }));
+  render();
+}
+
+// ---------- menu ⋯ ----------
+function fecharMenu() { document.querySelector('.menu')?.remove(); }
+function abrirMenu(btn) {
+  fecharMenu();
+  const f = VAULT.ferramentas.find(x => x.id === btn.dataset.menu); if (!f) return;
+  const arq = arquivado(f);
+  const m = document.createElement('div'); m.className = 'menu';
+  m.innerHTML = `${arq
+    ? '<button type="button" data-acao="desarquivar">Desarquivar<small>Volta para o painel</small></button>'
+    : '<button type="button" data-acao="arquivar">Arquivar<small>Sai do painel e fica só na busca</small></button>'}
+    <button type="button" data-acao="remover" class="perigo">Remover do meu painel<small>Pede a sua senha para confirmar</small></button>`;
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = (r.bottom + scrollY + 4) + 'px';
+  m.style.left = Math.max(8, r.right + scrollX - m.offsetWidth) + 'px';
+  m.onclick = ev => {
+    const a = ev.target.closest('[data-acao]')?.dataset.acao; if (!a) return;
+    fecharMenu();
+    if (a === 'arquivar') { PREFS.arquivados = [...new Set([...PREFS.arquivados, f.id])]; PREFS.fixados = PREFS.fixados.filter(x => x !== f.id); salvar(); }
+    if (a === 'desarquivar') { PREFS.arquivados = PREFS.arquivados.filter(x => x !== f.id); PREFS.fixados = [...new Set([...PREFS.fixados, f.id])]; salvar(); }
+    if (a === 'remover') confirmarRemocao(f);
+  };
+}
+function salvar() { gravarPrefs(VAULT.uid, PREFS); render(); }
+
+function abrirDlg(html) { $('dlg-in').innerHTML = html; if (!$('dlg').open) $('dlg').showModal(); }
+function confirmarRemocao(f) {
+  abrirDlg(`<h3>Remover “${esc(f.nome)}”?</h3>
+    <p class="sub" style="margin:0">O item sai do seu painel e da busca. Você pode restaurar depois pelo link “itens removidos”, no fim da página. Para confirmar, digite a sua senha.</p>
+    <form id="form-rem" style="display:flex;flex-direction:column;gap:14px">
+      <label class="campo">Sua senha<input id="r-senha" type="password" autocomplete="current-password" required></label>
+      <p class="erro" id="r-erro" hidden></p>
+      <div class="dlg-acoes"><div class="dir"><button type="button" class="btn" id="r-cancelar">Cancelar</button><button type="submit" class="btn perigo cheio" id="r-ok">Remover</button></div></div>
+    </form>`);
+  $('r-senha').focus();
+  $('r-cancelar').onclick = () => $('dlg').close();
+  $('form-rem').onsubmit = async ev => {
+    ev.preventDefault();
+    const b = $('r-ok'); b.disabled = true; b.textContent = 'Conferindo…';
+    try {
+      await abrirComSenha(await buscarArquivo(S.id), $('r-senha').value);
+      PREFS.removidos = [...new Set([...PREFS.removidos, f.id])];
+      $('dlg').close(); salvar();
+    } catch {
+      $('r-erro').hidden = false; $('r-erro').textContent = 'Senha incorreta.';
+      b.disabled = false; b.textContent = 'Remover';
+    }
+  };
+}
+function mostrarRemovidos() {
+  const rem = VAULT.ferramentas.filter(removido);
+  abrirDlg(`<h3>Itens removidos do seu painel</h3>
+    <div class="lista-simples">${rem.map(f => `<div><span><b>${esc(f.nome)}</b>${f.desc ? `<br><small class="secao-desc">${esc(f.desc)}</small>` : ''}</span><button type="button" class="btn pequeno" data-restaurar="${esc(f.id)}">Restaurar</button></div>`).join('')}</div>
+    <div class="dlg-acoes"><div class="dir"><button type="button" class="btn" id="rm-fechar">Fechar</button></div></div>`);
+  $('rm-fechar').onclick = () => $('dlg').close();
+  $('dlg-in').onclick = ev => {
+    const id = ev.target.closest('[data-restaurar]')?.dataset.restaurar; if (!id) return;
+    PREFS.removidos = PREFS.removidos.filter(x => x !== id); PREFS.arquivados = PREFS.arquivados.filter(x => x !== id);
+    salvar(); PREFS.removidos.length ? mostrarRemovidos() : $('dlg').close();
+  };
+}
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('.mais');
+  if (b) { ev.preventDefault(); ev.stopPropagation(); abrirMenu(b); return; }
+  if (!ev.target.closest('.menu')) fecharMenu();
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') fecharMenu(); });
+addEventListener('scroll', fecharMenu, { passive: true });
+
+// ---------- login / sessão ----------
+function erroLogin(msg) { $('l-erro').hidden = !msg; $('l-erro').textContent = msg || ''; }
+function mostrarLogin(msg) {
+  $('carregando').hidden = true; $('tela-portal').hidden = true; $('tela-login').hidden = false;
+  erroLogin(msg); $('l-email').focus();
+}
+function mostrarPortal() {
+  $('carregando').hidden = true; $('tela-login').hidden = true; $('tela-portal').hidden = false;
+  PREFS = lerPrefs(VAULT.uid);
+  const primeiro = String(VAULT.nome || '').split(' ')[0];
+  $('ola').textContent = primeiro ? `Olá, ${primeiro}` : 'Olá';
+  $('ola-sub').textContent = [VAULT.cargo, VAULT.area].filter(Boolean).join(' · ') || 'Suas ferramentas liberadas';
+  $('quem').textContent = VAULT.email || '';
+  $('btn-admin').hidden = !VAULT.admin;
+  render();
+  carregarEventos();
+}
 $('busca').oninput = render;
-$('btn-sair').onclick = () => { sair(); VAULT = null; $('busca').value = ''; mostrarLogin(); };
+$('btn-sair').onclick = () => { sair(); VAULT = null; S = null; $('busca').value = ''; mostrarLogin(); };
 
 $('form-login').onsubmit = async ev => {
   ev.preventDefault();
@@ -117,8 +274,8 @@ $('form-login').onsubmit = async ev => {
     catch (e) { throw new Error(e.message === 'nao-encontrado' ? 'cred' : 'rede'); }
     let r;
     try { r = await abrirComSenha(arq, $('l-senha').value); } catch { throw new Error('cred'); }
-    VAULT = r.vault;
-    salvarSessao({ id, uid: r.vault.uid, k: r.k }, $('l-manter').checked);
+    VAULT = r.vault; S = { id, uid: r.vault.uid, k: r.k };
+    salvarSessao(S, $('l-manter').checked);
     $('l-senha').value = '';
     if (new URLSearchParams(location.search).get('next') === 'admin' && VAULT.admin) { location.href = 'admin/'; return; }
     history.replaceState(null, '', location.pathname);
@@ -129,10 +286,13 @@ $('form-login').onsubmit = async ev => {
   b.disabled = false; b.textContent = 'Entrar';
 };
 
+// Atualiza os números dos eventos a cada 5 minutos enquanto a página estiver aberta.
+setInterval(() => { if (VAULT && document.visibilityState === 'visible') carregarEventos(); }, 5 * 60 * 1000);
+
 (async () => {
   const s = lerSessao();
   if (s?.id && s?.k) {
-    try { VAULT = await abrirComChave(await buscarArquivo(s.id), s.k); return mostrarPortal(); }
+    try { VAULT = await abrirComChave(await buscarArquivo(s.id), s.k); S = s; return mostrarPortal(); }
     catch (e) {
       if (e.message === 'rede') return mostrarLogin('Não foi possível conectar agora. Recarregue a página.');
       sair(); return mostrarLogin('Sua sessão expirou. Entre de novo.');

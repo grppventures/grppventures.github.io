@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Painel admin · Portal GRPP Ventures</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/app.css">
 </head>
 <body>
@@ -16,9 +17,9 @@
 <!-- ============ Configuração inicial (só na primeira vez) ============ -->
 <main id="tela-setup" class="login" hidden>
   <form id="form-setup" class="login-card" style="max-width:460px" autocomplete="off">
-    <div class="marca">
-      <div class="mark">G</div>
-      <div><div class="hd-title">Configuração inicial</div><div class="hd-sub">Portal GRPP Ventures · cria a conta de administrador</div></div>
+    <div class="login-topo">
+      <img class="logo" src="../assets/logo-grpp-preto.png" alt="GRPP Ventures">
+      <span class="slogan">Configuração inicial</span>
     </div>
     <label class="campo">Seu nome<input id="s-nome" type="text" required></label>
     <label class="campo">Seu e-mail <span class="nota">é o seu login no portal</span><input id="s-email" type="email" autocomplete="username" required></label>
@@ -34,7 +35,7 @@
     <button class="btn primario" id="s-btn" type="submit">Criar portal</button>
   </form>
   <div id="setup-ok" class="login-card" style="max-width:460px" hidden>
-    <div class="marca"><div class="mark">✓</div><div><div class="hd-title">Portal configurado</div><div class="hd-sub">Sua conta de administrador foi criada</div></div></div>
+    <div class="login-topo"><img class="logo" src="../assets/logo-grpp-preto.png" alt="GRPP Ventures"><span class="slogan">Portal configurado</span></div>
     <p class="sub">O GitHub leva cerca de 1 minuto para colocar a página no ar. Depois disso, entre no portal com o seu e-mail e a senha que você acabou de criar.</p>
     <a class="btn primario" href="../?next=admin">Ir para o login</a>
   </div>
@@ -45,8 +46,8 @@
   <header class="topo">
     <div class="wrap topo-in">
       <a class="marca" href="../">
-        <div class="mark">G</div>
-        <div><div class="hd-title">Painel admin</div><div class="hd-sub">Portal GRPP Ventures</div></div>
+        <img class="logo" src="../assets/logo-grpp-preto.png" alt="GRPP Ventures">
+        <span class="sep"></span><span class="rotulo">Painel admin</span>
       </a>
       <div class="acoes">
         <span id="pendente" class="chip warn" hidden>Alterações não publicadas</span>
@@ -119,13 +120,33 @@
 const RASC = 'grpp-portal-rascunho', PUB = 'grpp-portal-ultima-publicacao';
 const GRUPOS_PADRAO = [
   { id: 'todos', nome: 'Todos os funcionários', desc: 'Todas as pessoas ativas fazem parte' },
-  { id: 'diretoria', nome: 'Diretoria', desc: '' },
-  { id: 'rh', nome: 'RH', desc: '' },
-  { id: 'financeiro', nome: 'Financeiro', desc: '' },
-  { id: 'labels', nome: 'Labels', desc: '' },
-  { id: 'sertanejo', nome: 'Squad Sertanejo', desc: '' },
   { id: 'marketing', nome: 'Marketing', desc: '' },
+  { id: 'criacao', nome: 'Criação', desc: '' },
+  { id: 'labels', nome: 'Labels', desc: '' },
+  { id: 'universitario', nome: 'Universitário', desc: '' },
+  { id: 'angatu', nome: 'Angatu', desc: '' },
+  { id: 'corporate', nome: 'Corporate', desc: '' },
+  { id: 'partnerships', nome: 'Partnerships', desc: '' },
+  { id: 'operacoes', nome: 'Operações', desc: '' },
+  { id: 'administrativo', nome: 'Administrativo', desc: '' },
+  { id: 'nobeat', nome: 'NoBeat', desc: 'Artístico' },
 ];
+const VERSAO_GRUPOS = 2;
+// Troca os grupos antigos (Diretoria, RH, Financeiro, Squad Sertanejo) pela lista de áreas da GRPP.
+// Mantém os grupos que já existiam com o mesmo id (Todos, Labels, Marketing) e os vínculos deles.
+function migrarGrupos(A) {
+  if ((A.versao_grupos || 1) >= VERSAO_GRUPOS) return false;
+  const novos = new Set(GRUPOS_PADRAO.map(g => g.id));
+  A.grupos = GRUPOS_PADRAO.map(g => ({ ...g, ...(A.grupos.find(x => x.id === g.id && x.id !== 'todos') ? { desc: g.desc } : {}) }));
+  for (const u of A.usuarios) u.grupos = u.grupos.filter(g => novos.has(g));
+  for (const f of A.ferramentas) f.grupos = f.grupos.filter(g => novos.has(g));
+  A.versao_grupos = VERSAO_GRUPOS;
+  return true;
+}
+const AREAS = () => A.grupos.filter(g => g.id !== 'todos');
+const grupoDaArea = nome => AREAS().find(g => g.nome === nome)?.id;
+const opcoesArea = (atual, vazio) => `<option value="">${vazio}</option>` + AREAS().map(g => `<option ${g.nome === atual ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')
+  + (atual && !AREAS().some(g => g.nome === atual) ? `<option selected>${esc(atual)}</option>` : '');
 const ORDEM_SECAO = { rh: 0, financeiro: 1, area: 2 };
 let A = null, EU = null, BASE = null, sujo = false;
 
@@ -141,7 +162,7 @@ const ordemFerr = (a, b) => ORDEM_SECAO[a.secao] - ORDEM_SECAO[b.secao] || (a.ar
 const ordemNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
 const chipSecao = f => f.secao === 'rh' ? '<span class="chip rh">RH</span>'
   : f.secao === 'financeiro' ? '<span class="chip fin">Financeiro</span>'
-  : `<span class="chip brand">Área · ${esc(f.area || 'Geral')}</span>`;
+  : `<span class="chip acc">Área · ${esc(f.area || 'Geral')}</span>`;
 const marcados = sel => [...$('dlg-in').querySelectorAll(sel + ' input:checked')].map(i => i.value);
 const valor = id => $(id).value.trim();
 
@@ -198,7 +219,7 @@ function renderPessoas() {
     <tbody>${us.map(u => `<tr>
       <td><b>${esc(u.nome)}</b>${u.uid === EU.uid ? ' <span class="chip">você</span>' : ''}<small>${esc(u.email)}</small></td>
       <td>${esc([u.cargo, u.area].filter(Boolean).join(' · ') || '—')}</td>
-      <td><div class="chips">${u.verTudo ? '<span class="chip brand">Vê tudo</span>' : ''}${u.grupos.map(g => `<span class="chip">${esc(nomeGrupo(g))}</span>`).join('')}${(u.extras || []).length ? `<span class="chip">+ ${u.extras.length} individual</span>` : ''}</div></td>
+      <td><div class="chips">${u.verTudo ? '<span class="chip acc">Vê tudo</span>' : ''}${u.grupos.map(g => `<span class="chip">${esc(nomeGrupo(g))}</span>`).join('')}${(u.extras || []).length ? `<span class="chip">+ ${u.extras.length} individual</span>` : ''}</div></td>
       <td class="n">${A.ferramentas.filter(f => ve(u, f)).length}</td>
       <td><div class="chips">${u.ativo ? '<span class="chip ok">Ativo</span>' : '<span class="chip off">Inativo</span>'}${u.admin ? '<span class="chip warn">Admin</span>' : ''}</div></td>
       <td class="acao"><button class="btn pequeno" type="button" data-pessoa="${esc(u.uid)}">Editar</button></td>
@@ -229,11 +250,17 @@ function editarFerramenta(id) {
     <label class="campo">Descrição <span class="nota">opcional, aparece embaixo do nome</span><input id="f-desc" type="text" value="${esc(f.desc)}"></label>
     <div class="duas">
       <label class="campo">Seção
-        <select id="f-secao">${[['rh', 'RH'], ['financeiro', 'Financeiro'], ['area', 'Área']].map(([v, n]) => `<option value="${v}" ${f.secao === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <select id="f-secao">${[['rh', 'RH · feedbacks, ouvidoria'], ['financeiro', 'Financeiro · NFs, pagamentos'], ['area', 'Área']].map(([v, n]) => `<option value="${v}" ${f.secao === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
       </label>
-      <label class="campo" id="f-area-c">Área<input id="f-area" type="text" list="dl-areas" value="${esc(f.area)}" placeholder="Ex.: Labels"></label>
+      <label class="campo" id="f-area-c">Área<select id="f-area">${opcoesArea(f.area, 'Escolha a área')}</select></label>
     </div>
     <label class="campo">Link completo <span class="nota">cole o link inteiro, inclusive o que vem depois do #</span><input id="f-url" type="url" value="${esc(f.url)}" placeholder="https://…"></label>
+    <label class="campo">Tipo
+      <select id="f-tipo">
+        <option value="link" ${ehEvento(f) ? '' : 'selected'}>Link comum</option>
+        <option value="evento" ${ehEvento(f) ? 'selected' : ''}>Dashboard de evento · mostra faturamento e ingressos na capa</option>
+      </select>
+    </label>
     <div class="campo">Grupos com acesso
       ${checks('ck-grupos', A.grupos, f.grupos, '<span class="nota">Para liberar só para algumas pessoas, deixe sem grupo e marque a ferramenta no cadastro da pessoa.</span>')}
     </div>
@@ -242,6 +269,8 @@ function editarFerramenta(id) {
       <div class="dir"><button type="button" class="btn" id="f-cancelar">Cancelar</button><button type="button" class="btn primario" id="f-salvar">Salvar</button></div></div>`);
   const sec = () => { $('f-area-c').style.visibility = $('f-secao').value === 'area' ? 'visible' : 'hidden'; };
   $('f-secao').onchange = sec; sec();
+  $('f-url').oninput = () => { if (RE_EVENTO.test(valor('f-url'))) $('f-tipo').value = 'evento'; };
+  $('f-area').onchange = () => { const g = grupoDaArea($('f-area').value); const c = g && $('dlg-in').querySelector(`.ck-grupos input[value="${g}"]`); if (c) c.checked = true; };
   $('f-cancelar').onclick = fecharDlg;
   if (id) $('f-excluir').onclick = () => {
     if (!confirm(`Excluir “${f.nome}” do portal?`)) return;
@@ -253,8 +282,8 @@ function editarFerramenta(id) {
     const nome = valor('f-nome'), url = valor('f-url'), secao = $('f-secao').value, area = secao === 'area' ? valor('f-area') : '';
     if (!nome) return erroDlg('Dê um nome para a ferramenta.');
     if (!linkSeguro(url)) return erroDlg('O link precisa começar com https://');
-    if (secao === 'area' && !area) return erroDlg('Diga de qual área é a ferramenta (ex.: Labels).');
-    const dados = { nome, desc: valor('f-desc'), secao, area, url, grupos: marcados('.ck-grupos') };
+    if (secao === 'area' && !area) return erroDlg('Escolha de qual área é a ferramenta.');
+    const dados = { nome, desc: valor('f-desc'), secao, area, url, tipo: $('f-tipo').value, grupos: marcados('.ck-grupos') };
     if (id) Object.assign(f, dados); else A.ferramentas.push({ id: novoId('f'), ...dados });
     fecharDlg(); mudou();
   };
@@ -270,7 +299,7 @@ function editarPessoa(uid) {
       <label class="campo">Nome<input id="p-nome" type="text" value="${esc(u.nome)}"></label>
       <label class="campo">E-mail <span class="nota">é o login</span><input id="p-email" type="email" value="${esc(u.email)}"></label>
       <label class="campo">Cargo<input id="p-cargo" type="text" value="${esc(u.cargo)}" placeholder="Ex.: Analista de marketing"></label>
-      <label class="campo">Área<input id="p-area" type="text" list="dl-areas" value="${esc(u.area)}" placeholder="Ex.: Labels"></label>
+      <label class="campo">Área<select id="p-area">${opcoesArea(u.area, 'Sem área')}</select></label>
     </div>
     <div class="campo">Grupos <span class="nota">todos já fazem parte de “${esc(nomeGrupo('todos'))}”</span>
       ${checks('ck-grupos', A.grupos.filter(g => g.id !== 'todos'), u.grupos)}
@@ -293,6 +322,7 @@ function editarPessoa(uid) {
     const n = A.ferramentas.filter(f => ve(simulado(), f)).length;
     $('p-resumo').textContent = `Com essas regras, vai ver ${n} de ${A.ferramentas.length} ferramentas.`;
   };
+  $('p-area').onchange = () => { const g = grupoDaArea($('p-area').value); const c = g && $('dlg-in').querySelector(`.ck-grupos input[value="${g}"]`); if (c) c.checked = true; };
   $('dlg-in').onchange = resumo; resumo();
   $('p-cancelar').onclick = fecharDlg;
   if (!novo && !souEu) {
@@ -422,7 +452,7 @@ function erroGh(e) {
 function montarVault(u, Apub) {
   return {
     uid: u.uid, nome: u.nome, email: u.email, cargo: u.cargo, area: u.area,
-    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url }) => ({ id, nome, desc, secao, area, url })),
+    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo }) => ({ id, nome, desc, secao, area, url, tipo })),
     admin: u.admin ? Apub : undefined,
     publicado_em: Apub.publicado_em,
   };
@@ -511,8 +541,8 @@ function mostrarSetup() {
       const atual = await arquivosExistentes(g, token);
       if (atual.usuarios.length) throw Object.assign(new Error('ja'), { ja: true });
       const k = novaChave();
-      const eu = { uid: novoId('u'), nome, email, cargo: '', area: '', grupos: ['diretoria'], extras: [], verTudo: true, admin: true, ativo: true, k, ...(await embrulhar(senha, k)) };
-      const Apub = { v: 1, github: { ...g, token }, grupos: structuredClone(GRUPOS_PADRAO), ferramentas: [], usuarios: [eu], publicado_em: new Date().toISOString() };
+      const eu = { uid: novoId('u'), nome, email, cargo: '', area: '', grupos: [], extras: [], verTudo: true, admin: true, ativo: true, k, ...(await embrulhar(senha, k)) };
+      const Apub = { v: 1, versao_grupos: VERSAO_GRUPOS, github: { ...g, token }, grupos: structuredClone(GRUPOS_PADRAO), ferramentas: [], usuarios: [eu], publicado_em: new Date().toISOString() };
       await commitar(g, token, await montarArquivos(Apub), 'Portal: configuração inicial');
       $('form-setup').hidden = true; $('setup-ok').hidden = false;
     } catch (e) {
@@ -545,6 +575,7 @@ function mostrarSetup() {
   const r = ler(RASC);
   if (r && r.base === BASE) { A = r.A; sujo = true; }
   else { A = structuredClone(atual); if (r) { gravar(RASC, null); msg = 'Outro administrador publicou mudanças desde a sua última edição; o rascunho antigo foi descartado.'; } }
+  if (migrarGrupos(A)) { sujo = true; gravar(RASC, { base: BASE, A }); msg = 'Os grupos de acesso foram trocados pelas áreas da GRPP (Marketing, Criação, Labels, Universitário, Angatu, Corporate, Partnerships, Operações, Administrativo e NoBeat). Confira e clique em Publicar.'; }
   $('carregando').hidden = true; $('tela-admin').hidden = false;
   renderTudo(); if (msg) aviso(msg);
 })();

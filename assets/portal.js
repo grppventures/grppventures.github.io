@@ -72,6 +72,49 @@ function gerarSenha() {
   return s.match(/.{4}/g).join('-');
 }
 
+// ---------- Dashboards de evento: leitura ao vivo ----------
+// O link completo do dashboard traz a chave depois do "#". Com ela, o portal lê o data.enc do dashboard
+// e mostra faturamento e ingressos na capa, sem a chave nunca sair do navegador.
+const RE_EVENTO = /\/dashboards-festas-site\/f\/[^/]+\/?(index\.html)?#./;
+const ehEvento = f => f.tipo === 'evento' || (f.tipo == null && RE_EVENTO.test(f.url || ''));
+const b64u = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4));
+async function dadosEvento(url) {
+  const u = new URL(url), chave = u.hash.slice(1);
+  if (!chave) throw new Error('sem-chave');
+  const base = u.origin + u.pathname.replace(/[^/]*$/, '');
+  const r = await fetch(base + 'data.enc?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('sem-dados');
+  const env = await r.json();
+  const k = await crypto.subtle.importKey('raw', b64u(chave), 'AES-GCM', false, ['decrypt']);
+  const d = JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64u(env.iv) }, k, b64u(env.ct))));
+  const t = d.totais || {}, f = d.festa || {}, P = (d.custos && d.custos.premissas) || {};
+  return { nome: f.nome, data: f.data_evento || null, receita: t.receita_bruta ?? null, ingressos: t.ingressos ?? null,
+    meta: P.pax_projetada || null, atualizado: d.atualizado_em || null };
+}
+const brlCurto = v => v == null ? '—' : v >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi'
+  : v >= 1e4 ? 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil'
+  : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const numBR = v => v == null ? '—' : Math.round(v).toLocaleString('pt-BR');
+function diasAte(dataISO) {
+  if (!dataISO) return null;
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  return Math.round((new Date(dataISO + 'T12:00:00') - hoje) / 864e5);
+}
+function haQuanto(iso) {
+  if (!iso) return '';
+  const min = Math.round((Date.now() - new Date(iso)) / 60000);
+  return min < 1 ? 'agora' : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.round(min / 60)} h` : `há ${Math.round(min / 1440)} dias`;
+}
+
+// ---------- Preferências da pessoa (arquivar / remover) ----------
+// Ficam neste navegador. Não começam com "grpp-portal-" para não sumirem quando a pessoa sai.
+const chavePrefs = uid => 'grpp-prefs-' + uid;
+function lerPrefs(uid) {
+  try { return { arquivados: [], removidos: [], fixados: [], ...JSON.parse(localStorage.getItem(chavePrefs(uid)) || '{}') }; }
+  catch { return { arquivados: [], removidos: [], fixados: [] }; }
+}
+function gravarPrefs(uid, p) { try { localStorage.setItem(chavePrefs(uid), JSON.stringify(p)); } catch { } }
+
 // ---------- Sessão ----------
 // Guarda só o id do arquivo e a chave da pessoa. A lista de ferramentas é sempre lida de novo do site,
 // então quem perde acesso perde na hora seguinte em que abrir o portal.
