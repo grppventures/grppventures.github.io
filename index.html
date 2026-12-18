@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Portal GRPP Ventures</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<div id="carregando" class="carregando">Carregando…</div>
+
+<main id="tela-login" class="login" hidden>
+  <form id="form-login" class="login-card" autocomplete="on">
+    <div class="marca">
+      <div class="mark">G</div>
+      <div><div class="hd-title">Portal GRPP Ventures</div><div class="hd-sub">Ferramentas internas da equipe</div></div>
+    </div>
+    <label class="campo">E-mail<input id="l-email" type="email" autocomplete="username" required></label>
+    <label class="campo">Senha<input id="l-senha" type="password" autocomplete="current-password" required></label>
+    <label class="check"><input id="l-manter" type="checkbox"> Manter conectado neste computador</label>
+    <p class="erro" id="l-erro" hidden></p>
+    <button class="btn primario" id="l-btn" type="submit">Entrar</button>
+    <p class="rodape">Esqueceu a senha? Fale com o administrador do portal.</p>
+  </form>
+</main>
+
+<div id="tela-portal" hidden>
+  <header class="topo">
+    <div class="wrap topo-in">
+      <div class="marca">
+        <div class="mark">G</div>
+        <div><div class="hd-title">Portal GRPP Ventures</div><div class="hd-sub">Ferramentas internas da equipe</div></div>
+      </div>
+      <div class="acoes">
+        <a id="btn-admin" class="btn" href="admin/" hidden>Painel admin</a>
+        <button id="btn-sair" class="btn" type="button">Sair</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="ola"><h1 id="ola"></h1><p id="ola-sub" class="sub"></p></div>
+    <input id="busca" class="busca" type="search" placeholder="Buscar ferramenta…" autocomplete="off">
+    <div id="secoes"></div>
+  </main>
+</div>
+
+<script src="assets/portal.js"></script>
+<script>
+const SECOES = [['rh', 'RH'], ['financeiro', 'Financeiro'], ['area', 'Área']];
+let VAULT = null;
+
+function erroLogin(msg) { $('l-erro').hidden = !msg; $('l-erro').textContent = msg || ''; }
+
+function mostrarLogin(msg) {
+  $('carregando').hidden = true; $('tela-portal').hidden = true; $('tela-login').hidden = false;
+  erroLogin(msg); $('l-email').focus();
+}
+
+function mostrarPortal() {
+  $('carregando').hidden = true; $('tela-login').hidden = true; $('tela-portal').hidden = false;
+  const primeiro = String(VAULT.nome || '').split(' ')[0];
+  $('ola').textContent = primeiro ? `Olá, ${primeiro}` : 'Olá';
+  $('ola-sub').textContent = [VAULT.cargo, VAULT.area].filter(Boolean).join(' · ') || 'Suas ferramentas liberadas';
+  $('btn-admin').hidden = !VAULT.admin;
+  render();
+}
+
+const card = f => `
+  <a class="card s-${esc(f.secao)}" href="${esc(f.url)}" target="_blank" rel="noopener">
+    <span class="ic">${esc(iniciais(f.nome))}</span>
+    <span class="tx"><b>${esc(f.nome)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</span>
+    <span class="seta">↗</span>
+  </a>`;
+const grade = itens => `<div class="grade">${itens.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(card).join('')}</div>`;
+
+function render() {
+  const q = $('busca').value.trim().toLowerCase();
+  const todas = (VAULT.ferramentas || []).filter(f => linkSeguro(f.url));
+  const fs = todas.filter(f => !q || [f.nome, f.desc, f.area].join(' ').toLowerCase().includes(q));
+  let html = '';
+  for (const [id, nome] of SECOES) {
+    const itens = fs.filter(f => f.secao === id);
+    if (!itens.length) continue;
+    html += `<section class="secao s-${id}"><h2>${nome} <span class="cont">${itens.length}</span></h2>`;
+    if (id === 'area') {
+      const porArea = {};
+      for (const f of itens) (porArea[f.area || 'Geral'] ||= []).push(f);
+      const minha = VAULT.area || '';
+      const nomes = Object.keys(porArea).sort((a, b) => (b === minha) - (a === minha) || a.localeCompare(b, 'pt-BR'));
+      for (const a of nomes) {
+        html += `<h3 class="subarea">${esc(a)}${a === minha ? '<span class="tag">Sua área</span>' : ''}</h3>` + grade(porArea[a]);
+      }
+    } else html += grade(itens);
+    html += '</section>';
+  }
+  if (!html) html = todas.length
+    ? `<p class="vazio">Nenhuma ferramenta encontrada para “${esc(q)}”.</p>`
+    : `<p class="vazio">Ainda não há ferramentas liberadas para você. Fale com o administrador do portal.</p>`;
+  $('secoes').innerHTML = html;
+}
+
+$('busca').oninput = render;
+$('btn-sair').onclick = () => { sair(); VAULT = null; $('busca').value = ''; mostrarLogin(); };
+
+$('form-login').onsubmit = async ev => {
+  ev.preventDefault();
+  erroLogin('');
+  const b = $('l-btn'); b.disabled = true; b.textContent = 'Entrando…';
+  try {
+    const id = await idDoEmail($('l-email').value);
+    let arq;
+    try { arq = await buscarArquivo(id); }
+    catch (e) { throw new Error(e.message === 'nao-encontrado' ? 'cred' : 'rede'); }
+    let r;
+    try { r = await abrirComSenha(arq, $('l-senha').value); } catch { throw new Error('cred'); }
+    VAULT = r.vault;
+    salvarSessao({ id, uid: r.vault.uid, k: r.k }, $('l-manter').checked);
+    $('l-senha').value = '';
+    if (new URLSearchParams(location.search).get('next') === 'admin' && VAULT.admin) { location.href = 'admin/'; return; }
+    history.replaceState(null, '', location.pathname);
+    mostrarPortal();
+  } catch (e) {
+    erroLogin(e.message === 'cred' ? 'E-mail ou senha incorretos.' : 'Não foi possível conectar agora. Tente de novo em instantes.');
+  }
+  b.disabled = false; b.textContent = 'Entrar';
+};
+
+(async () => {
+  const s = lerSessao();
+  if (s?.id && s?.k) {
+    try { VAULT = await abrirComChave(await buscarArquivo(s.id), s.k); return mostrarPortal(); }
+    catch (e) {
+      if (e.message === 'rede') return mostrarLogin('Não foi possível conectar agora. Recarregue a página.');
+      sair(); return mostrarLogin('Sua sessão expirou. Entre de novo.');
+    }
+  }
+  mostrarLogin();
+})();
+</script>
+</body>
+</html>
