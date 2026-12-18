@@ -377,7 +377,7 @@ function editarGrupo(id) {
 // ---------- GitHub ----------
 async function gh(g, token, caminho, opts = {}) {
   const r = await fetch(`https://api.github.com/repos/${g.owner}/${g.repo}${caminho}`, {
-    ...opts,
+    ...opts, cache: 'no-store', // o GitHub manda o navegador guardar respostas por 60s; aqui precisamos sempre da versão atual
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
   });
   if (!r.ok) { const e = new Error('github ' + r.status); e.status = r.status; throw e; }
@@ -393,7 +393,17 @@ async function arquivosExistentes(g, token) {
 }
 
 // Grava todos os arquivos u/*.json num único commit e apaga os de quem saiu.
-async function commitar(g, token, arquivos, msg) {
+async function commitar(g, token, arquivos, msg, tentativa = 1) {
+  try { return await commitarUmaVez(g, token, arquivos, msg); }
+  catch (e) {
+    if ((e.status === 409 || e.status === 422) && tentativa < 3) {
+      await new Promise(r => setTimeout(r, 2000 * tentativa));
+      return commitar(g, token, arquivos, msg, tentativa + 1);
+    }
+    throw e;
+  }
+}
+async function commitarUmaVez(g, token, arquivos, msg) {
   const atual = await arquivosExistentes(g, token);
   const entradas = Object.entries(arquivos).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content }));
   for (const p of atual.usuarios) if (!(p in arquivos)) entradas.push({ path: p, mode: '100644', type: 'blob', sha: null });
