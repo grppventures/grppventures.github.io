@@ -156,8 +156,9 @@ function cardPatrocinio(f, arq) {
     <div class="ev-rodape"><span>${d?.proximo ? `Próximo: ${esc(d.proximo.nome)} · ${dm(d.proximo.data)}` : d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span><span class="abrir">Abrir dashboard ↗</span></div>
   </a>${botaoMais(f)}</div>`;
 }
-function grades(itens, arq) {
+function grades(itens, arq, coluna) {
   itens.sort(ordemItens);
+  if (coluna) return `<div class="grade uma">${itens.map(f => ehEvento(f) ? cardEvento(f, arq) : ehPatrocinio(f) ? cardPatrocinio(f, arq) : cardSimples(f, arq)).join('')}</div>`;
   const ev = itens.filter(rico), out = itens.filter(f => !rico(f));
   return (ev.length ? `<div class="grade eventos">${ev.map(f => ehEvento(f) ? cardEvento(f, arq) : cardPatrocinio(f, arq)).join('')}</div>` : '')
     + (out.length ? `<div class="grade"${ev.length ? ' style="margin-top:14px"' : ''}>${out.map(f => cardSimples(f, arq)).join('')}</div>` : '');
@@ -170,22 +171,45 @@ function render() {
   const casa = f => !q || [f.nome, f.desc, f.area, DADOS[f.id]?.d?.nome].join(' ').toLowerCase().includes(q);
   const ativas = todas.filter(f => !arquivado(f) && casa(f));
   const arquivadas = todas.filter(f => arquivado(f));
-  let html = '';
+  // Quadro: cada bloco (RH, Financeiro, cada área) é uma coluna. Bloco com muitos itens ocupa a linha inteira.
+  const blocos = [];
   for (const [id, nome, desc] of SECOES) {
     const itens = ativas.filter(f => f.secao === id);
     if (!itens.length) continue;
-    html += `<section class="secao s-${id}"><div class="secao-cab"><h2>${nome} <span class="cont">${itens.length}</span></h2><span class="secao-desc">${desc}</span></div>`;
     if (id === 'area') {
       const porArea = {};
       for (const f of itens) (porArea[f.area || 'Geral'] ||= []).push(f);
       const minha = VAULT.area || '';
-      const nomes = Object.keys(porArea).sort((a, b) => (b === minha) - (a === minha) || a.localeCompare(b, 'pt-BR'));
-      for (const a of nomes) html += `<h3 class="subarea">${esc(a)}${a === minha ? '<span class="tag">Sua área</span>' : ''}</h3>` + grades(porArea[a]);
-    } else html += grades(itens);
-    html += '</section>';
+      Object.keys(porArea).sort((a, b) => (b === minha) - (a === minha) || a.localeCompare(b, 'pt-BR'))
+        .forEach(a => blocos.push({ id, rotulo: nome, titulo: esc(a) + (a === minha ? '<span class="tag">Sua área</span>' : ''), itens: porArea[a] }));
+    } else blocos.push({ id, rotulo: nome, titulo: desc, itens });
   }
   const arqAchados = q ? arquivadas.filter(casa) : [];
-  if (arqAchados.length) html += `<section class="secao s-arquivo"><div class="secao-cab"><h2>Arquivados <span class="cont">${arqAchados.length}</span></h2><span class="secao-desc">Só aparecem na busca</span></div>${grades(arqAchados, true)}</section>`;
+  if (arqAchados.length) blocos.push({ id: 'arquivo', rotulo: 'Arquivados', titulo: 'Só aparecem na busca', itens: arqAchados, arq: true });
+  const LIMITE_COLUNA = 3;
+  const htmlBloco = b => {
+    const largo = b.itens.length > LIMITE_COLUNA;
+    return `<section class="bloco s-${b.id}${largo ? ' largo' : ''}">
+      <div class="bloco-cab"><h2>${b.rotulo} <span class="cont">${b.itens.length}</span></h2><div class="bloco-tit">${b.titulo}</div></div>
+      ${grades(b.itens, b.arq, !largo)}</section>`;
+  };
+  // Mosaico: blocos pequenos vão para a coluna mais baixa (da esquerda para a direita);
+  // bloco com muitos itens ocupa a largura toda, na ordem em que aparece.
+  const nCols = Math.max(1, Math.floor(($('secoes').clientWidth + 20) / (330 + 20)));
+  const altura = b => 60 + b.itens.reduce((a, f) => a + (rico(f) ? 260 : 95), 0);
+  let html = '', grupo = [];
+  const fecharGrupo = () => {
+    if (!grupo.length) return;
+    const cols = Array.from({ length: Math.min(nCols, grupo.length) }, () => ({ h: 0, html: '' }));
+    for (const b of grupo) { const c = cols.reduce((m, x) => x.h < m.h ? x : m); c.html += htmlBloco(b); c.h += altura(b) + 34; }
+    html += `<div class="mosaico" style="--cols:${nCols}">${cols.map(c => `<div class="coluna">${c.html}</div>`).join('')}</div>`;
+    grupo = [];
+  };
+  for (const b of blocos) {
+    if (b.itens.length > LIMITE_COLUNA) { fecharGrupo(); html += `<div class="mosaico-largo">${htmlBloco(b)}</div>`; }
+    else grupo.push(b);
+  }
+  fecharGrupo();
   if (!html) html = todas.length
     ? `<p class="vazio">${q ? `Nada encontrado para “${esc(q)}”.` : 'Tudo arquivado por aqui. Use a busca para achar o que você arquivou.'}</p>`
     : `<p class="vazio">Ainda não há ferramentas liberadas para você. Fale com o administrador do portal.</p>`;
@@ -294,6 +318,11 @@ function mostrarPortal() {
   carregarEventos();
 }
 $('busca').oninput = render;
+let ultimaLargura = 0;
+addEventListener('resize', () => {
+  const w = $('secoes').clientWidth;
+  if (VAULT && Math.abs(w - ultimaLargura) > 40) { ultimaLargura = w; clearTimeout(window._rz); window._rz = setTimeout(render, 120); }
+});
 $('btn-sair').onclick = () => { sair(); VAULT = null; S = null; $('busca').value = ''; mostrarLogin(); };
 
 $('form-login').onsubmit = async ev => {
