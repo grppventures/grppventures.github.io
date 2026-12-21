@@ -79,9 +79,11 @@ function arquivado(f) {
   if (d && !PREFS.fixados.includes(f.id)) { const dias = diasAte(d.data); return dias != null && dias < -DIAS_AUTO_ARQUIVO; }
   return false;
 }
+const rico = f => ehEvento(f) || ehPatrocinio(f); // cards grandes, com números ao vivo
+const rank = f => ehEvento(f) ? 0 : ehPatrocinio(f) ? 1 : 2;
 function ordemItens(a, b) {
   const ea = ehEvento(a), eb = ehEvento(b);
-  if (ea !== eb) return ea ? -1 : 1;
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
   if (ea) {
     const da = diasAte(DADOS[a.id]?.d?.data), db = diasAte(DADOS[b.id]?.d?.data);
     const grupo = x => x == null ? 2 : x >= 0 ? 0 : 1;
@@ -126,10 +128,38 @@ function cardEvento(f, arq) {
     <div class="ev-rodape"><span>${d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span><span class="abrir">Abrir dashboard ↗</span></div>
   </a>${botaoMais(f)}</div>`;
 }
+function cardPatrocinio(f, arq) {
+  const st = DADOS[f.id], d = st?.d, carregando = !st, falhou = st && !st.ok;
+  const sk = carregando ? 'esqueleto' : '';
+  const unidade = d?.unidade || f.unidade || 'garrafas';
+  const pct = d?.total ? d.entregues / d.total * 100 : null;
+  const logo = logoValido(f.logo) ? RAIZ + f.logo : d?.logo;
+  const ini = esc(iniciais(d?.nome || f.nome));
+  const faltam = d ? d.total - d.realizados : 0;
+  const chip = !d ? '' : faltam > 0 ? `<span class="ev-chip">${faltam} a realizar</span>` : '<span class="ev-chip passou">Contrato completo</span>';
+  const dm = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+  const msgErro = st?.erro === 'precisa-senha' ? 'Dashboard protegido: informe a senha dele no Painel admin' : 'Não foi possível ler agora';
+  return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
+    <div class="ev-topo">
+      <div class="ev-id">${logo ? `<span class="ic com-logo${logoValido(f.logo) ? '' : ' escuro'}" data-ini="${ini}"><img src="${esc(logo)}" alt="" loading="lazy" onerror="const p=this.parentNode;if(p){p.classList.remove('com-logo');p.textContent=p.dataset.ini}"></span>` : `<span class="ic">${ini}</span>`}
+        <div><div class="ev-nome">Patrocínio</div>
+        <div class="ev-data">${esc(d?.nome || f.nome.replace(/^dashboard\s+(d[aoe]s?\s+)?/i, ''))}</div>
+        <div class="ev-quando">${esc(d?.periodo || f.desc || '')}</div></div></div>
+      ${chip}
+    </div>
+    ${falhou ? `<div class="ev-num"><span>Números</span><b style="font-size:13px;font-weight:500;color:var(--text3)">${msgErro}</b></div>` : `
+    <div class="ev-nums">
+      <div class="ev-num"><span>Eventos entregues</span><b class="${sk}">${carregando ? '00/00' : `${d.entregues}<small>/${d.total}</small>`}</b></div>
+      <div class="ev-num"><span>Volume</span><b class="${sk}">${carregando ? '0.000' : numBR(d.volume)} <small>${esc(unidade)}</small></b></div>
+    </div>
+    ${pct != null ? `<div class="ev-barra" title="${d.entregues} de ${d.total} eventos do contrato entregues"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}`}
+    <div class="ev-rodape"><span>${d?.proximo ? `Próximo: ${esc(d.proximo.nome)} · ${dm(d.proximo.data)}` : d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span><span class="abrir">Abrir dashboard ↗</span></div>
+  </a>${botaoMais(f)}</div>`;
+}
 function grades(itens, arq) {
   itens.sort(ordemItens);
-  const ev = itens.filter(ehEvento), out = itens.filter(f => !ehEvento(f));
-  return (ev.length ? `<div class="grade eventos">${ev.map(f => cardEvento(f, arq)).join('')}</div>` : '')
+  const ev = itens.filter(rico), out = itens.filter(f => !rico(f));
+  return (ev.length ? `<div class="grade eventos">${ev.map(f => ehEvento(f) ? cardEvento(f, arq) : cardPatrocinio(f, arq)).join('')}</div>` : '')
     + (out.length ? `<div class="grade"${ev.length ? ' style="margin-top:14px"' : ''}>${out.map(f => cardSimples(f, arq)).join('')}</div>` : '');
 }
 
@@ -168,10 +198,10 @@ function render() {
 
 // ---------- números ao vivo dos dashboards de evento ----------
 async function carregarEventos() {
-  const evs = (VAULT.ferramentas || []).filter(f => ehEvento(f) && linkSeguro(f.url));
+  const evs = (VAULT.ferramentas || []).filter(f => rico(f) && linkSeguro(f.url));
   await Promise.all(evs.map(async f => {
-    try { DADOS[f.id] = { ok: true, d: await dadosEvento(f.url) }; }
-    catch (e) { if (!DADOS[f.id]?.ok) DADOS[f.id] = { ok: false }; }
+    try { DADOS[f.id] = { ok: true, d: ehEvento(f) ? await dadosEvento(f.url) : await dadosPatrocinio(f.url, f.senhaDash) }; }
+    catch (e) { if (!DADOS[f.id]?.ok) DADOS[f.id] = { ok: false, erro: e.message }; }
   }));
   render();
 }

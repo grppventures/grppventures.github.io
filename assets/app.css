@@ -91,6 +91,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .card.s-rh .ic { background: var(--rh-bg); color: var(--rh); }
 .card.s-financeiro .ic { background: var(--fin-bg); color: var(--fin); }
 .card .ic.com-logo, .ev-id .ic.com-logo { background: #fff; border: 1px solid var(--border); padding: 6px; }
+.ic.com-logo.escuro, .logo-mini.escuro, .logo-prev.escuro { background: #16181A; border-color: #16181A; }
 .ic.com-logo img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .ev-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .ev-id .ic { width: 48px; height: 48px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }

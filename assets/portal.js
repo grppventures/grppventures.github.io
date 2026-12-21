@@ -92,6 +92,55 @@ async function dadosEvento(url) {
   return { nome: f.nome, data: f.data_evento || null, receita: t.receita_bruta ?? null, ingressos: t.ingressos ?? null,
     meta: P.pax_projetada || null, atualizado: d.atualizado_em || null };
 }
+// ---------- Dashboards de patrocínio (repositório dashboards-marcas) ----------
+// Três formatos: data.json aberto; data.enc com a chave no link (#); data.enc protegido por senha.
+// As contas seguem as do próprio dashboard, para os números da capa baterem com os de dentro.
+const RE_MARCA = /\/dashboards-marcas\/[^/#?]+/;
+const ehPatrocinio = f => f.tipo === 'patrocinio' || ((f.tipo == null || f.tipo === 'link') && RE_MARCA.test(f.url || ''));
+const baseDoLink = url => { const u = new URL(url); return u.origin + u.pathname.replace(/[^/]*$/, ''); };
+async function abrirEnvelope(env, segredo) {
+  let k;
+  if (env.salt) {
+    const b = await crypto.subtle.importKey('raw', te.encode(segredo), 'PBKDF2', false, ['deriveKey']);
+    k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64u(env.salt), iterations: env.iter }, b, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  } else k = await crypto.subtle.importKey('raw', b64u(segredo), 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64u(env.iv) }, k, b64u(env.ct))));
+}
+async function dadosPatrocinio(url, senha) {
+  const base = baseDoLink(url), hash = new URL(url).hash.slice(1);
+  let D;
+  const r = await fetch(base + 'data.json?t=' + Date.now(), { cache: 'no-store' });
+  if (r.ok) D = await r.json();
+  else {
+    const r2 = await fetch(base + 'data.enc?t=' + Date.now(), { cache: 'no-store' });
+    if (!r2.ok) throw new Error('sem-dados');
+    const env = await r2.json();
+    if (env.salt && !senha) throw new Error('precisa-senha');
+    D = await abrirEnvelope(env, env.salt ? senha : hash);
+  }
+  const d = new Date(), hoje = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const status = e => {
+    const s = (e.status || '').toLowerCase();
+    if (s) {
+      if (/entreg|conclu|finaliz/.test(s)) return 'entregue';
+      if (/agend|confirm|futuro|previst/.test(s)) return 'agendado';
+      if (/realiz|produ|pend/.test(s)) return 'realizado';
+    }
+    if (e.data && e.data > hoje) return 'agendado';
+    return e.pos_evento && e.pos_evento.url ? 'entregue' : 'realizado';
+  };
+  const ev = (D.eventos || []).map(e => ({ ...e, st: status(e) }));
+  const feitos = ev.filter(e => e.st !== 'agendado');
+  const proximo = ev.filter(e => e.st === 'agendado' && e.data).sort((a, b) => a.data.localeCompare(b.data))[0];
+  return {
+    nome: D.marca && D.marca.nome, periodo: D.periodo || '', unidade: D.unidade || null,
+    total: ev.length, entregues: ev.filter(e => e.st === 'entregue').length, realizados: feitos.length,
+    volume: feitos.filter(e => e.pax && e.volume != null).reduce((a, e) => a + e.volume, 0),
+    proximo: proximo ? { nome: proximo.evento, data: proximo.data } : null,
+    atualizado: D.atualizado_em || null, logo: base + 'marca.png',
+  };
+}
+
 const brlCurto = v => v == null ? '—' : v >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi'
   : v >= 1e4 ? 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil'
   : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });

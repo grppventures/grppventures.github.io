@@ -143,8 +143,11 @@ function migrarGrupos(A) {
   A.versao_grupos = VERSAO_GRUPOS;
   return true;
 }
-const srcLogo = f => f.logoPendente || (logoValido(f.logo) ? RAIZ + f.logo : '');
-const miniLogo = f => { const s = srcLogo(f); return `<span class="logo-mini">${s ? `<img src="${esc(s)}" alt="">` : esc(iniciais(f.nome))}</span>`; };
+// Sem logo próprio, o dashboard de patrocínio usa o marca.png que já está na pasta da marca.
+const logoAuto = f => { try { return ehPatrocinio(f) && linkSeguro(f.url) ? baseDoLink(f.url) + 'marca.png' : ''; } catch { return ''; } };
+const srcLogo = f => f.logoPendente || (logoValido(f.logo) ? RAIZ + f.logo : '') || logoAuto(f);
+const imgOuIniciais = (src, nome) => `<img src="${esc(src)}" alt="" onerror="if(this.parentNode)this.parentNode.textContent='${esc(iniciais(nome)).replace(/'/g, '')}'">`;
+const miniLogo = f => { const s = srcLogo(f); return `<span class="logo-mini${s && s === logoAuto(f) ? ' escuro' : ''}">${s ? imgOuIniciais(s, f.nome) : esc(iniciais(f.nome))}</span>`; };
 // Reduz a imagem para no máximo 256 px e converte para WebP (ou PNG), mantendo a transparência.
 async function processarLogo(arq) {
   if (arq.size > 10e6) throw new Error('grande');
@@ -280,10 +283,15 @@ function editarFerramenta(id) {
     </div>
     <label class="campo">Tipo
       <select id="f-tipo">
-        <option value="link" ${ehEvento(f) ? '' : 'selected'}>Link comum</option>
+        <option value="link" ${ehEvento(f) || ehPatrocinio(f) ? '' : 'selected'}>Link comum</option>
         <option value="evento" ${ehEvento(f) ? 'selected' : ''}>Dashboard de evento · mostra faturamento e ingressos na capa</option>
+        <option value="patrocinio" ${ehPatrocinio(f) && !ehEvento(f) ? 'selected' : ''}>Dashboard de patrocínio · mostra eventos entregues e volume na capa</option>
       </select>
     </label>
+    <div class="duas" id="f-patro">
+      <label class="campo">Unidade do volume <span class="nota">ex.: garrafas, latas, litros</span><input id="f-unidade" type="text" value="${esc(f.unidade || 'garrafas')}"></label>
+      <label class="campo">Senha do dashboard <span class="nota">só se o dashboard pedir senha</span><input id="f-senhadash" type="password" autocomplete="off" value="${esc(f.senhaDash || '')}"></label>
+    </div>
     <div class="campo">Grupos com acesso
       ${checks('ck-grupos', A.grupos, f.grupos, '<span class="nota">Para liberar só para algumas pessoas, deixe sem grupo e marque a ferramenta no cadastro da pessoa.</span>')}
     </div>
@@ -294,9 +302,12 @@ function editarFerramenta(id) {
   $('f-secao').onchange = sec; sec();
   let logoNovo; // undefined = não mexeu · null = tirar · string = imagem nova
   const prevLogo = () => {
-    const src = logoNovo === null ? '' : logoNovo || srcLogo(f);
-    $('f-logo-prev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : `<span>${esc(iniciais(valor('f-nome') || f.nome || '?'))}</span>`;
-    $('f-logo-tirar').hidden = !src;
+    const proprio = logoNovo === null ? '' : logoNovo || f.logoPendente || (logoValido(f.logo) ? RAIZ + f.logo : '');
+    const mostrar = proprio || logoAuto({ ...f, url: valor('f-url'), tipo: $('f-tipo').value });
+    const nome = valor('f-nome') || f.nome || '?';
+    $('f-logo-prev').innerHTML = mostrar ? imgOuIniciais(mostrar, nome) : `<span>${esc(iniciais(nome))}</span>`;
+    $('f-logo-prev').classList.toggle('escuro', !!mostrar && !proprio); // logo do dashboard de marca é feito para fundo escuro
+    $('f-logo-tirar').hidden = !proprio;
   };
   prevLogo();
   $('f-nome').addEventListener('input', prevLogo);
@@ -306,7 +317,13 @@ function editarFerramenta(id) {
     $('f-logo').value = ''; prevLogo();
   };
   $('f-logo-tirar').onclick = () => { logoNovo = null; prevLogo(); };
-  $('f-url').oninput = () => { if (RE_EVENTO.test(valor('f-url'))) $('f-tipo').value = 'evento'; };
+  const patro = () => { $('f-patro').hidden = $('f-tipo').value !== 'patrocinio'; };
+  $('f-tipo').onchange = () => { patro(); prevLogo(); }; patro();
+  $('f-url').oninput = () => {
+    if (RE_EVENTO.test(valor('f-url'))) $('f-tipo').value = 'evento';
+    else if (RE_MARCA.test(valor('f-url'))) $('f-tipo').value = 'patrocinio';
+    patro(); prevLogo();
+  };
   $('f-area').onchange = () => { const g = grupoDaArea($('f-area').value); const c = g && $('dlg-in').querySelector(`.ck-grupos input[value="${g}"]`); if (c) c.checked = true; };
   $('f-cancelar').onclick = fecharDlg;
   if (id) $('f-excluir').onclick = () => {
@@ -320,7 +337,10 @@ function editarFerramenta(id) {
     if (!nome) return erroDlg('Dê um nome para a ferramenta.');
     if (!linkSeguro(url)) return erroDlg('O link precisa começar com https://');
     if (secao === 'area' && !area) return erroDlg('Escolha de qual área é a ferramenta.');
-    const dados = { nome, desc: valor('f-desc'), secao, area, url, tipo: $('f-tipo').value, grupos: marcados('.ck-grupos') };
+    const tipo = $('f-tipo').value;
+    const dados = { nome, desc: valor('f-desc'), secao, area, url, tipo, grupos: marcados('.ck-grupos'),
+      unidade: tipo === 'patrocinio' ? (valor('f-unidade') || 'garrafas') : undefined,
+      senhaDash: tipo === 'patrocinio' ? ($('f-senhadash').value || undefined) : undefined };
     if (logoNovo === null) { dados.logo = undefined; dados.logoPendente = undefined; }
     else if (logoNovo) dados.logoPendente = logoNovo;
     if (id) Object.assign(f, dados); else A.ferramentas.push({ id: novoId('f'), ...dados });
@@ -495,7 +515,7 @@ function erroGh(e) {
 function montarVault(u, Apub) {
   return {
     uid: u.uid, nome: u.nome, email: u.email, cargo: u.cargo, area: u.area,
-    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo, logo }) => ({ id, nome, desc, secao, area, url, tipo, logo })),
+    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo, logo, unidade, senhaDash }) => ({ id, nome, desc, secao, area, url, tipo, logo, unidade, senhaDash })),
     admin: u.admin ? Apub : undefined,
     publicado_em: Apub.publicado_em,
   };
