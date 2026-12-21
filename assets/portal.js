@@ -25,6 +25,7 @@ const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const aleatorio = n => crypto.getRandomValues(new Uint8Array(n));
 const normEmail = e => String(e || '').trim().toLowerCase();
 const linkSeguro = u => /^https?:\/\//i.test(String(u || '').trim());
+const logoValido = p => /^logos\/[a-f0-9]{16}\.(webp|png)$/.test(String(p || ''));
 const iniciais = nome => String(nome || '?').split(/\s+/).filter(p => p.length > 2 || /^\d/.test(p)).slice(0, 2).map(p => p[0]).join('').toUpperCase() || String(nome || '?')[0].toUpperCase();
 
 async function idDoEmail(email) {

@@ -143,6 +143,22 @@ function migrarGrupos(A) {
   A.versao_grupos = VERSAO_GRUPOS;
   return true;
 }
+const srcLogo = f => f.logoPendente || (logoValido(f.logo) ? RAIZ + f.logo : '');
+const miniLogo = f => { const s = srcLogo(f); return `<span class="logo-mini">${s ? `<img src="${esc(s)}" alt="">` : esc(iniciais(f.nome))}</span>`; };
+// Reduz a imagem para no máximo 256 px e converte para WebP (ou PNG), mantendo a transparência.
+async function processarLogo(arq) {
+  if (arq.size > 10e6) throw new Error('grande');
+  const url = URL.createObjectURL(arq);
+  try {
+    const img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = url; });
+    let w = img.naturalWidth || 256, h = img.naturalHeight || 256;
+    const esc_ = Math.min(1, 256 / Math.max(w, h)); w = Math.max(1, Math.round(w * esc_)); h = Math.max(1, Math.round(h * esc_));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const webp = c.toDataURL('image/webp', 0.92);
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
+  } finally { URL.revokeObjectURL(url); }
+}
 const AREAS = () => A.grupos.filter(g => g.id !== 'todos');
 const grupoDaArea = nome => AREAS().find(g => g.nome === nome)?.id;
 const opcoesArea = (atual, vazio) => `<option value="">${vazio}</option>` + AREAS().map(g => `<option ${g.nome === atual ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')
@@ -203,7 +219,7 @@ function renderFerramentas() {
     <tbody>${fs.map(f => {
       const extras = A.usuarios.filter(u => (u.extras || []).includes(f.id)).length;
       return `<tr>
-      <td><b>${esc(f.nome)}</b><small>${esc(f.desc || host(f.url))}</small></td>
+      <td><div style="display:flex;align-items:center;gap:12px">${miniLogo(f)}<div><b>${esc(f.nome)}</b><small>${esc(f.desc || host(f.url))}</small></div></div></td>
       <td>${chipSecao(f)}</td>
       <td><div class="chips">${f.grupos.map(g => `<span class="chip">${esc(nomeGrupo(g))}</span>`).join('')}${extras ? `<span class="chip">+ ${extras} individual</span>` : ''}${!f.grupos.length && !extras ? '<span class="chip warn">Ninguém (além de quem vê tudo)</span>' : ''}</div></td>
       <td class="n">${A.usuarios.filter(u => u.ativo && ve(u, f)).length}</td>
@@ -255,6 +271,13 @@ function editarFerramenta(id) {
       <label class="campo" id="f-area-c">Área<select id="f-area">${opcoesArea(f.area, 'Escolha a área')}</select></label>
     </div>
     <label class="campo">Link completo <span class="nota">cole o link inteiro, inclusive o que vem depois do #</span><input id="f-url" type="url" value="${esc(f.url)}" placeholder="https://…"></label>
+    <div class="campo">Logo <span class="nota">opcional · aparece no atalho no lugar das iniciais (PNG, JPG, SVG ou WebP; de preferência com fundo transparente)</span>
+      <div class="logo-up">
+        <div class="logo-prev" id="f-logo-prev"></div>
+        <label class="btn pequeno">Escolher imagem<input type="file" id="f-logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>
+        <button type="button" class="btn pequeno link" id="f-logo-tirar">Tirar logo</button>
+      </div>
+    </div>
     <label class="campo">Tipo
       <select id="f-tipo">
         <option value="link" ${ehEvento(f) ? '' : 'selected'}>Link comum</option>
@@ -269,6 +292,20 @@ function editarFerramenta(id) {
       <div class="dir"><button type="button" class="btn" id="f-cancelar">Cancelar</button><button type="button" class="btn primario" id="f-salvar">Salvar</button></div></div>`);
   const sec = () => { $('f-area-c').style.visibility = $('f-secao').value === 'area' ? 'visible' : 'hidden'; };
   $('f-secao').onchange = sec; sec();
+  let logoNovo; // undefined = não mexeu · null = tirar · string = imagem nova
+  const prevLogo = () => {
+    const src = logoNovo === null ? '' : logoNovo || srcLogo(f);
+    $('f-logo-prev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : `<span>${esc(iniciais(valor('f-nome') || f.nome || '?'))}</span>`;
+    $('f-logo-tirar').hidden = !src;
+  };
+  prevLogo();
+  $('f-nome').addEventListener('input', prevLogo);
+  $('f-logo').onchange = async () => {
+    const arq = $('f-logo').files[0]; if (!arq) return;
+    try { logoNovo = await processarLogo(arq); erroDlg(''); } catch { erroDlg('Não consegui abrir essa imagem. Tente um PNG ou JPG.'); }
+    $('f-logo').value = ''; prevLogo();
+  };
+  $('f-logo-tirar').onclick = () => { logoNovo = null; prevLogo(); };
   $('f-url').oninput = () => { if (RE_EVENTO.test(valor('f-url'))) $('f-tipo').value = 'evento'; };
   $('f-area').onchange = () => { const g = grupoDaArea($('f-area').value); const c = g && $('dlg-in').querySelector(`.ck-grupos input[value="${g}"]`); if (c) c.checked = true; };
   $('f-cancelar').onclick = fecharDlg;
@@ -284,6 +321,8 @@ function editarFerramenta(id) {
     if (!linkSeguro(url)) return erroDlg('O link precisa começar com https://');
     if (secao === 'area' && !area) return erroDlg('Escolha de qual área é a ferramenta.');
     const dados = { nome, desc: valor('f-desc'), secao, area, url, tipo: $('f-tipo').value, grupos: marcados('.ck-grupos') };
+    if (logoNovo === null) { dados.logo = undefined; dados.logoPendente = undefined; }
+    else if (logoNovo) dados.logoPendente = logoNovo;
     if (id) Object.assign(f, dados); else A.ferramentas.push({ id: novoId('f'), ...dados });
     fecharDlg(); mudou();
   };
@@ -423,19 +462,23 @@ async function arquivosExistentes(g, token) {
 }
 
 // Grava todos os arquivos u/*.json num único commit e apaga os de quem saiu.
-async function commitar(g, token, arquivos, msg, tentativa = 1) {
-  try { return await commitarUmaVez(g, token, arquivos, msg); }
+async function commitar(g, token, arquivos, msg, binarios = [], tentativa = 1) {
+  try { return await commitarUmaVez(g, token, arquivos, msg, binarios); }
   catch (e) {
     if ((e.status === 409 || e.status === 422) && tentativa < 3) {
       await new Promise(r => setTimeout(r, 2000 * tentativa));
-      return commitar(g, token, arquivos, msg, tentativa + 1);
+      return commitar(g, token, arquivos, msg, binarios, tentativa + 1);
     }
     throw e;
   }
 }
-async function commitarUmaVez(g, token, arquivos, msg) {
+async function commitarUmaVez(g, token, arquivos, msg, binarios = []) {
   const atual = await arquivosExistentes(g, token);
   const entradas = Object.entries(arquivos).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content }));
+  for (const b of binarios) { // imagens (logos) precisam ir como blob em base64
+    const blob = await gh(g, token, '/git/blobs', post({ content: b.base64, encoding: 'base64' }));
+    entradas.push({ path: b.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
   for (const p of atual.usuarios) if (!(p in arquivos)) entradas.push({ path: p, mode: '100644', type: 'blob', sha: null });
   const arvore = await gh(g, token, '/git/trees', post({ base_tree: atual.base, tree: entradas }));
   const c = await gh(g, token, '/git/commits', post({ message: msg, tree: arvore.sha, parents: [atual.pai] }));
@@ -452,10 +495,24 @@ function erroGh(e) {
 function montarVault(u, Apub) {
   return {
     uid: u.uid, nome: u.nome, email: u.email, cargo: u.cargo, area: u.area,
-    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo }) => ({ id, nome, desc, secao, area, url, tipo })),
+    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo, logo }) => ({ id, nome, desc, secao, area, url, tipo, logo })),
     admin: u.admin ? Apub : undefined,
     publicado_em: Apub.publicado_em,
   };
+}
+// Logos novos: vão para logos/<hash>.webp no repositório (arquivo público; a marca não é segredo).
+async function prepararLogos(Apub) {
+  const binarios = [];
+  for (const f of Apub.ferramentas) {
+    if (!f.logoPendente) continue;
+    const [cab, base64] = f.logoPendente.split(',');
+    const ext = cab.includes('image/webp') ? 'webp' : 'png';
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(base64)));
+    const path = `logos/${[...h.slice(0, 8)].map(b => b.toString(16).padStart(2, '0')).join('')}.${ext}`;
+    if (!binarios.some(b => b.path === path)) binarios.push({ path, base64 });
+    f.logo = path; delete f.logoPendente;
+  }
+  return binarios;
 }
 async function montarArquivos(Apub) {
   const arquivos = {};
@@ -471,7 +528,8 @@ async function publicar() {
   aviso('Publicando no GitHub…');
   try {
     const Apub = structuredClone(A); Apub.publicado_em = new Date().toISOString();
-    await commitar(Apub.github, Apub.github.token, await montarArquivos(Apub), `Portal: atualização de acessos (${Apub.publicado_em})`);
+    const binarios = await prepararLogos(Apub);
+    await commitar(Apub.github, Apub.github.token, await montarArquivos(Apub), `Portal: atualização de acessos (${Apub.publicado_em})`, binarios);
     A = Apub; BASE = A.publicado_em; sujo = false;
     gravar(RASC, null); gravar(PUB, A);
     const eu = A.usuarios.find(u => u.uid === EU.uid);

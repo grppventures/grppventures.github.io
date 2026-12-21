@@ -92,10 +92,13 @@ function ordemItens(a, b) {
 }
 
 // ---------- cards ----------
+const icone = f => logoValido(f.logo)
+  ? `<span class="ic com-logo"><img src="${esc(RAIZ + f.logo)}" alt="" loading="lazy"></span>`
+  : `<span class="ic">${esc(iniciais(f.nome))}</span>`;
 const botaoMais = f => `<button class="mais" type="button" data-menu="${esc(f.id)}" aria-label="Opções">⋯</button>`;
 function cardSimples(f, arq) {
   return `<div style="position:relative"><a class="card s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
-    <span class="ic">${esc(iniciais(f.nome))}</span>
+    ${icone(f)}
     <span class="tx"><b>${esc(f.nome)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</span>
   </a>${botaoMais(f)}</div>`;
 }
@@ -109,9 +112,9 @@ function cardEvento(f, arq) {
   const pct = d?.meta && d.ingressos != null ? Math.min(100, d.ingressos / d.meta * 100) : null;
   return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
     <div class="ev-topo">
-      <div><div class="ev-nome">${esc(d?.nome || f.nome.replace(/^dashboard\s+/i, ''))}</div>
+      <div class="ev-id">${logoValido(f.logo) ? icone(f) : ''}<div><div class="ev-nome">${esc(d?.nome || f.nome.replace(/^dashboard\s+/i, ''))}</div>
         <div class="ev-data${sk}">${esc(dataBR || (carregando ? '00/00/0000' : f.desc || ''))}</div>
-        <div class="ev-quando">${esc(quando)}</div></div>
+        <div class="ev-quando">${esc(quando)}</div></div></div>
       ${chip}
     </div>
     ${falhou ? `<div class="ev-num"><span>Números</span><b style="font-size:13px;font-weight:500;color:var(--text3)">Não foi possível ler agora</b></div>` : `
