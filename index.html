@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=202612211754">
+<link rel="stylesheet" href="assets/app.css?v=202612211758">
 </head>
 <body>
 
@@ -60,7 +60,7 @@
 
 <dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
 
-<script src="assets/portal.js?v=202612211754"></script>
+<script src="assets/portal.js?v=202612211758"></script>
 <script>
 const SECOES = [
   ['rh', 'RH', 'Feedbacks, ouvidoria e assuntos de pessoas'],
@@ -97,6 +97,7 @@ function ordemItens(a, b) {
 const icone = f => logoValido(f.logo)
   ? `<span class="ic com-logo"><img src="${esc(RAIZ + f.logo)}" alt="" loading="lazy"></span>`
   : `<span class="ic">${esc(iniciais(f.nome))}</span>`;
+const botoesRodape = f => `<span class="ev-botoes"><span class="copiar" role="button" data-copiar="${esc(f.id)}">Copiar link</span><span class="abrir">Abrir dashboard ↗</span></span>`;
 const botaoMais = f => `<button class="mais" type="button" data-menu="${esc(f.id)}" aria-label="Opções">⋯</button>`;
 function cardSimples(f, arq) {
   return `<div style="position:relative"><a class="card s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
@@ -125,7 +126,7 @@ function cardEvento(f, arq) {
       <div class="ev-num"><span>Ingressos</span><b class="${sk.trim()}">${carregando ? '000' : numBR(d.ingressos)}${d?.meta ? ` <small>/ ${numBR(d.meta)}</small>` : ''}</b></div>
     </div>
     ${pct != null ? `<div class="ev-barra" title="${Math.round(pct)}% da meta de público"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}`}
-    <div class="ev-rodape"><span>${d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span><span class="abrir">Abrir dashboard ↗</span></div>
+    <div class="ev-rodape"><span>${d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span>${botoesRodape(f)}</div>
   </a>${botaoMais(f)}</div>`;
 }
 function cardPatrocinio(f, arq) {
@@ -153,12 +154,11 @@ function cardPatrocinio(f, arq) {
       <div class="ev-num"><span>Volume</span><b class="${sk}">${carregando ? '0.000' : numBR(d.volume)} <small>${esc(unidade)}</small></b></div>
     </div>
     ${pct != null ? `<div class="ev-barra" title="${d.entregues} de ${d.total} eventos do contrato entregues"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}`}
-    <div class="ev-rodape"><span>${d?.proximo ? `Próximo: ${esc(d.proximo.nome)} · ${dm(d.proximo.data)}` : d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span><span class="abrir">Abrir dashboard ↗</span></div>
+    <div class="ev-rodape"><span>${d?.proximo ? `Próximo: ${esc(d.proximo.nome)} · ${dm(d.proximo.data)}` : d?.atualizado ? 'Atualizado ' + haQuanto(d.atualizado) : carregando ? 'Lendo números…' : ''}</span>${botoesRodape(f)}</div>
   </a>${botaoMais(f)}</div>`;
 }
-function grades(itens, arq, coluna) {
+function grades(itens, arq) {
   itens.sort(ordemItens);
-  if (coluna) return `<div class="grade uma">${itens.map(f => ehEvento(f) ? cardEvento(f, arq) : ehPatrocinio(f) ? cardPatrocinio(f, arq) : cardSimples(f, arq)).join('')}</div>`;
   const ev = itens.filter(rico), out = itens.filter(f => !rico(f));
   return (ev.length ? `<div class="grade eventos">${ev.map(f => ehEvento(f) ? cardEvento(f, arq) : cardPatrocinio(f, arq)).join('')}</div>` : '')
     + (out.length ? `<div class="grade"${ev.length ? ' style="margin-top:14px"' : ''}>${out.map(f => cardSimples(f, arq)).join('')}</div>` : '');
@@ -171,45 +171,22 @@ function render() {
   const casa = f => !q || [f.nome, f.desc, f.area, DADOS[f.id]?.d?.nome].join(' ').toLowerCase().includes(q);
   const ativas = todas.filter(f => !arquivado(f) && casa(f));
   const arquivadas = todas.filter(f => arquivado(f));
-  // Quadro: cada bloco (RH, Financeiro, cada área) é uma coluna. Bloco com muitos itens ocupa a linha inteira.
-  const blocos = [];
+  let html = '';
   for (const [id, nome, desc] of SECOES) {
     const itens = ativas.filter(f => f.secao === id);
     if (!itens.length) continue;
+    html += `<section class="secao s-${id}"><div class="secao-cab"><h2>${nome} <span class="cont">${itens.length}</span></h2><span class="secao-desc">${desc}</span></div>`;
     if (id === 'area') {
       const porArea = {};
       for (const f of itens) (porArea[f.area || 'Geral'] ||= []).push(f);
       const minha = VAULT.area || '';
-      Object.keys(porArea).sort((a, b) => (b === minha) - (a === minha) || a.localeCompare(b, 'pt-BR'))
-        .forEach(a => blocos.push({ id, rotulo: nome, titulo: esc(a) + (a === minha ? '<span class="tag">Sua área</span>' : ''), itens: porArea[a] }));
-    } else blocos.push({ id, rotulo: nome, titulo: desc, itens });
+      const nomes = Object.keys(porArea).sort((a, b) => (b === minha) - (a === minha) || a.localeCompare(b, 'pt-BR'));
+      for (const a of nomes) html += `<h3 class="subarea">${esc(a)}${a === minha ? '<span class="tag">Sua área</span>' : ''}</h3>` + grades(porArea[a]);
+    } else html += grades(itens);
+    html += '</section>';
   }
   const arqAchados = q ? arquivadas.filter(casa) : [];
-  if (arqAchados.length) blocos.push({ id: 'arquivo', rotulo: 'Arquivados', titulo: 'Só aparecem na busca', itens: arqAchados, arq: true });
-  const LIMITE_COLUNA = 3;
-  const htmlBloco = b => {
-    const largo = b.itens.length > LIMITE_COLUNA;
-    return `<section class="bloco s-${b.id}${largo ? ' largo' : ''}">
-      <div class="bloco-cab"><h2>${b.rotulo} <span class="cont">${b.itens.length}</span></h2><div class="bloco-tit">${b.titulo}</div></div>
-      ${grades(b.itens, b.arq, !largo)}</section>`;
-  };
-  // Mosaico: blocos pequenos vão para a coluna mais baixa (da esquerda para a direita);
-  // bloco com muitos itens ocupa a largura toda, na ordem em que aparece.
-  const nCols = Math.max(1, Math.floor(($('secoes').clientWidth + 20) / (330 + 20)));
-  const altura = b => 60 + b.itens.reduce((a, f) => a + (rico(f) ? 260 : 95), 0);
-  let html = '', grupo = [];
-  const fecharGrupo = () => {
-    if (!grupo.length) return;
-    const cols = Array.from({ length: Math.min(nCols, grupo.length) }, () => ({ h: 0, html: '' }));
-    for (const b of grupo) { const c = cols.reduce((m, x) => x.h < m.h ? x : m); c.html += htmlBloco(b); c.h += altura(b) + 34; }
-    html += `<div class="mosaico" style="--cols:${nCols}">${cols.map(c => `<div class="coluna">${c.html}</div>`).join('')}</div>`;
-    grupo = [];
-  };
-  for (const b of blocos) {
-    if (b.itens.length > LIMITE_COLUNA) { fecharGrupo(); html += `<div class="mosaico-largo">${htmlBloco(b)}</div>`; }
-    else grupo.push(b);
-  }
-  fecharGrupo();
+  if (arqAchados.length) html += `<section class="secao s-arquivo"><div class="secao-cab"><h2>Arquivados <span class="cont">${arqAchados.length}</span></h2><span class="secao-desc">Só aparecem na busca</span></div>${grades(arqAchados, true)}</section>`;
   if (!html) html = todas.length
     ? `<p class="vazio">${q ? `Nada encontrado para “${esc(q)}”.` : 'Tudo arquivado por aqui. Use a busca para achar o que você arquivou.'}</p>`
     : `<p class="vazio">Ainda não há ferramentas liberadas para você. Fale com o administrador do portal.</p>`;
@@ -240,6 +217,7 @@ function abrirMenu(btn) {
   m.innerHTML = `${arq
     ? '<button type="button" data-acao="desarquivar">Desarquivar<small>Volta para o painel</small></button>'
     : '<button type="button" data-acao="arquivar">Arquivar<small>Sai do painel e fica só na busca</small></button>'}
+    <button type="button" data-acao="copiar">Copiar link<small>Para mandar no WhatsApp ou e-mail</small></button>
     <button type="button" data-acao="remover" class="perigo">Remover do meu painel<small>Pede a sua senha para confirmar</small></button>`;
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect();
@@ -251,6 +229,7 @@ function abrirMenu(btn) {
     if (a === 'arquivar') { PREFS.arquivados = [...new Set([...PREFS.arquivados, f.id])]; PREFS.fixados = PREFS.fixados.filter(x => x !== f.id); salvar(); }
     if (a === 'desarquivar') { PREFS.arquivados = PREFS.arquivados.filter(x => x !== f.id); PREFS.fixados = [...new Set([...PREFS.fixados, f.id])]; salvar(); }
     if (a === 'remover') confirmarRemocao(f);
+    if (a === 'copiar') copiarLink(f);
   };
 }
 function salvar() { gravarPrefs(VAULT.uid, PREFS); render(); }
@@ -292,7 +271,29 @@ function mostrarRemovidos() {
   };
 }
 
+// ---------- copiar link ----------
+async function copiarLink(f) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(f.url); ok = true; }
+  catch {
+    const t = document.createElement('textarea'); t.value = f.url; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, t.value.length);
+    try { ok = document.execCommand('copy'); } catch { }
+    t.remove();
+  }
+  if (ok) aviso('Link copiado. É só colar no WhatsApp ou no e-mail.');
+  else prompt('Copie o link:', f.url);
+}
+function aviso(msg) {
+  let t = $('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
 document.addEventListener('click', ev => {
+  const c = ev.target.closest('[data-copiar]');
+  if (c) { ev.preventDefault(); ev.stopPropagation(); const f = VAULT.ferramentas.find(x => x.id === c.dataset.copiar); if (f) copiarLink(f); return; }
   const b = ev.target.closest('.mais');
   if (b) { ev.preventDefault(); ev.stopPropagation(); abrirMenu(b); return; }
   if (!ev.target.closest('.menu')) fecharMenu();
@@ -318,11 +319,6 @@ function mostrarPortal() {
   carregarEventos();
 }
 $('busca').oninput = render;
-let ultimaLargura = 0;
-addEventListener('resize', () => {
-  const w = $('secoes').clientWidth;
-  if (VAULT && Math.abs(w - ultimaLargura) > 40) { ultimaLargura = w; clearTimeout(window._rz); window._rz = setTimeout(render, 120); }
-});
 $('btn-sair').onclick = () => { sair(); VAULT = null; S = null; $('busca').value = ''; mostrarLogin(); };
 
 $('form-login').onsubmit = async ev => {

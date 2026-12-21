@@ -138,7 +138,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .ev-barra { height: 6px; border-radius: 99px; background: var(--surface3); overflow: hidden; }
 .ev-barra i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--acc), var(--acc2)); }
 .ev-rodape { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text3); }
+.ev-rodape { align-items: center; }
+.ev-rodape > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-botoes { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .ev-rodape .abrir { color: var(--text2); font-weight: 600; }
+.ev-rodape .copiar { color: var(--text2); font-weight: 600; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--border2); background: var(--surface); cursor: pointer; }
+.ev-rodape .copiar:hover { background: var(--surface2); color: var(--text); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--preto); color: #fff; font-size: 13px; font-weight: 500; padding: 11px 16px; border-radius: 12px; box-shadow: var(--sombra2); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: calc(100vw - 32px); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
 .esqueleto { color: transparent !important; background: linear-gradient(90deg, var(--surface3), #f6f8f7, var(--surface3)); background-size: 200% 100%; animation: brilho 1.2s infinite; border-radius: 6px; }
 @keyframes brilho { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
