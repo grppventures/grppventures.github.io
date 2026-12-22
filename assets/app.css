@@ -160,6 +160,40 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .vazio { color: var(--text3); padding: 40px 0; }
 .removidos { margin: 40px 0 60px; font-size: 12.5px; color: var(--text3); }
 
+/* Abas Internos / Externos / Senhas */
+.ambientes { display: inline-flex; gap: 4px; background: var(--surface3); border-radius: 12px; padding: 4px; margin-bottom: 16px; flex-wrap: wrap; }
+.ambientes button { border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--text2); padding: 8px 16px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.ambientes button .cont { font-size: 11px; }
+.ambientes button.on { background: var(--surface); color: var(--text); box-shadow: var(--sombra); }
+.aba-desc { font-size: 13px; color: var(--text3); margin: 22px 0 -10px; }
+
+/* Visor de ferramenta interna */
+.visor { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 10; }
+.visor-topo { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.visor-nome { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.visor-nome .ic { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: var(--acc-soft); color: var(--acc); flex-shrink: 0; }
+.visor-nome .ic.com-logo { background: #fff; border: 1px solid var(--border); padding: 4px; }
+.visor iframe { flex: 1; width: 100%; border: none; background: #fff; }
+
+/* Cofre de senhas */
+.cofre-trava { max-width: 420px; margin: 40px auto; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 30px 26px; box-shadow: var(--sombra); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.cofre-ic { font-size: 28px; }
+.cofre-trava h3 { font-size: 18px; }
+.cofre-trava form { display: flex; gap: 8px; width: 100%; margin-top: 4px; }
+.grade.senhas { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); margin-top: 26px; }
+.cred { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--sombra); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cred-topo { display: flex; align-items: center; gap: 12px; }
+.cred-topo .ic { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; background: var(--surface3); color: var(--text); flex-shrink: 0; overflow: hidden; }
+.cred-topo .ic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.cred-nome { display: flex; flex-direction: column; min-width: 0; }
+.cred-nome b { font-size: 15px; }
+.cred-nome a { font-size: 12px; color: var(--text3); text-decoration: none; }
+.cred-nome a:hover { color: var(--text); }
+.cred-linha { display: flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 7px 8px 7px 12px; }
+.cred-linha span { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .5px; width: 44px; flex-shrink: 0; }
+.cred-linha code { flex: 1; min-width: 0; font-family: 'Space Grotesk', monospace; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .2px; }
+.cred-notas { font-size: 12.5px; color: var(--text2); white-space: pre-wrap; }
+
 /* Admin */
 .abas { display: flex; gap: 26px; border-bottom: 1px solid var(--border); margin: 28px 0 22px; overflow-x: auto; }
 .abas button { background: none; border: none; color: var(--text3); font: inherit; font-weight: 600; font-size: 14px; padding: 0 0 12px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }

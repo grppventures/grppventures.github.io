@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/app.css?v=202612211758">
+<link rel="stylesheet" href="../assets/app.css?v=202612220848">
 </head>
 <body>
 
@@ -59,6 +59,7 @@
   <main class="wrap" style="padding-bottom:60px">
     <nav class="abas" id="abas">
       <button type="button" data-aba="ferramentas" class="on">Ferramentas</button>
+      <button type="button" data-aba="senhas">Senhas</button>
       <button type="button" data-aba="pessoas">Pessoas</button>
       <button type="button" data-aba="grupos">Grupos de acesso</button>
       <button type="button" data-aba="config">Configurações</button>
@@ -71,6 +72,14 @@
         <button class="btn primario" type="button" id="nova-ferr">+ Nova ferramenta</button>
       </div>
       <div id="lista-ferr"></div>
+    </section>
+
+    <section id="aba-senhas" class="aba" hidden>
+      <div class="barra">
+        <p class="sub">Logins e senhas das contas da empresa (Envato, Trello, redes sociais…). Cada pessoa só recebe, cifradas, as senhas liberadas para ela, e no portal precisa confirmar a própria senha para ver.</p>
+        <button class="btn primario" type="button" id="nova-senha">+ Nova senha</button>
+      </div>
+      <div id="lista-senhas"></div>
     </section>
 
     <section id="aba-pessoas" class="aba" hidden>
@@ -115,7 +124,7 @@
 <dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
 <datalist id="dl-areas"></datalist>
 
-<script src="../assets/portal.js?v=202612211758"></script>
+<script src="../assets/portal.js?v=202612220848"></script>
 <script>
 const RASC = 'grpp-portal-rascunho', PUB = 'grpp-portal-ultima-publicacao';
 const GRUPOS_PADRAO = [
@@ -212,7 +221,7 @@ function renderTudo() {
   $('btn-publicar').disabled = !sujo;
   const areas = [...new Set([...A.usuarios.map(u => u.area), ...A.ferramentas.map(f => f.area)].filter(Boolean))].sort();
   $('dl-areas').innerHTML = areas.map(a => `<option value="${esc(a)}">`).join('');
-  renderFerramentas(); renderPessoas(); renderGrupos(); renderConfig();
+  renderFerramentas(); renderSenhas(); renderPessoas(); renderGrupos(); renderConfig();
 }
 
 function renderFerramentas() {
@@ -223,7 +232,7 @@ function renderFerramentas() {
       const extras = A.usuarios.filter(u => (u.extras || []).includes(f.id)).length;
       return `<tr>
       <td><div style="display:flex;align-items:center;gap:12px">${miniLogo(f)}<div><b>${esc(f.nome)}</b><small>${esc(f.desc || host(f.url))}</small></div></div></td>
-      <td>${chipSecao(f)}</td>
+      <td><div class="chips">${chipSecao(f)}${f.ambiente === 'interno' ? '<span class="chip ok">Interno</span>' : '<span class="chip">Externo</span>'}</div></td>
       <td><div class="chips">${f.grupos.map(g => `<span class="chip">${esc(nomeGrupo(g))}</span>`).join('')}${extras ? `<span class="chip">+ ${extras} individual</span>` : ''}${!f.grupos.length && !extras ? '<span class="chip warn">Ninguém (além de quem vê tudo)</span>' : ''}</div></td>
       <td class="n">${A.usuarios.filter(u => u.ativo && ve(u, f)).length}</td>
       <td class="acao"><a class="btn pequeno" href="${esc(f.url)}" target="_blank" rel="noopener">Abrir</a> <button class="btn pequeno" type="button" data-ferr="${esc(f.id)}">Editar</button></td>
@@ -281,6 +290,12 @@ function editarFerramenta(id) {
         <button type="button" class="btn pequeno link" id="f-logo-tirar">Tirar logo</button>
       </div>
     </div>
+    <label class="campo">Onde abre
+      <select id="f-ambiente">
+        <option value="externo" ${f.ambiente === 'interno' ? '' : 'selected'}>Externo · atalho que abre em nova aba (Trello, Envato, dashboards compartilhados com terceiros)</option>
+        <option value="interno" ${f.ambiente === 'interno' ? 'selected' : ''}>Interno · abre dentro do portal (ferramentas da GRPP)</option>
+      </select>
+    </label>
     <label class="campo">Tipo
       <select id="f-tipo">
         <option value="link" ${ehEvento(f) || ehPatrocinio(f) ? '' : 'selected'}>Link comum</option>
@@ -338,12 +353,66 @@ function editarFerramenta(id) {
     if (!linkSeguro(url)) return erroDlg('O link precisa começar com https://');
     if (secao === 'area' && !area) return erroDlg('Escolha de qual área é a ferramenta.');
     const tipo = $('f-tipo').value;
-    const dados = { nome, desc: valor('f-desc'), secao, area, url, tipo, grupos: marcados('.ck-grupos'),
+    const dados = { nome, desc: valor('f-desc'), secao, area, url, tipo, ambiente: $('f-ambiente').value, grupos: marcados('.ck-grupos'),
       unidade: tipo === 'patrocinio' ? (valor('f-unidade') || 'garrafas') : undefined,
       senhaDash: tipo === 'patrocinio' ? ($('f-senhadash').value || undefined) : undefined };
     if (logoNovo === null) { dados.logo = undefined; dados.logoPendente = undefined; }
     else if (logoNovo) dados.logoPendente = logoNovo;
     if (id) Object.assign(f, dados); else A.ferramentas.push({ id: novoId('f'), ...dados });
+    fecharDlg(); mudou();
+  };
+}
+
+// ---------- senhas (cofre) ----------
+const veSenha = (u, c) => u.verTudo || c.grupos.includes('todos') || c.grupos.some(g => u.grupos.includes(g)) || (c.pessoas || []).includes(u.uid);
+function renderSenhas() {
+  const cs = [...A.senhas].sort((a, b) => a.servico.localeCompare(b.servico, 'pt-BR'));
+  $('lista-senhas').innerHTML = `<div class="tabela">` + (cs.length ? `<table>
+    <thead><tr><th>Conta</th><th>Login</th><th>Quem acessa</th><th class="n">Pessoas</th><th></th></tr></thead>
+    <tbody>${cs.map(c => `<tr>
+      <td><b>${esc(c.servico)}</b><small>${esc(c.url ? host(c.url) : c.notas || '')}</small></td>
+      <td>${esc(c.usuario || '—')}</td>
+      <td><div class="chips">${c.grupos.map(g => `<span class="chip">${esc(nomeGrupo(g))}</span>`).join('')}${c.pessoas.length ? `<span class="chip">+ ${c.pessoas.length} individual</span>` : ''}${!c.grupos.length && !c.pessoas.length ? '<span class="chip warn">Só quem vê tudo</span>' : ''}</div></td>
+      <td class="n">${A.usuarios.filter(u => u.ativo && veSenha(u, c)).length}</td>
+      <td class="acao"><button class="btn pequeno" type="button" data-senha="${esc(c.id)}">Editar</button></td>
+    </tr>`).join('')}</tbody></table>` : `<p class="vazio-tab">Nenhuma senha cadastrada ainda. Clique em “+ Nova senha”.</p>`) + `</div>`;
+}
+function editarSenha(id) {
+  const c = id ? A.senhas.find(x => x.id === id) : { servico: '', url: '', usuario: '', senha: '', notas: '', grupos: [], pessoas: [] };
+  abrirDlg(`<h3>${id ? 'Editar senha' : 'Nova senha'}</h3>
+    <div class="duas">
+      <label class="campo">Conta / serviço<input id="c-servico" type="text" value="${esc(c.servico)}" placeholder="Ex.: Envato"></label>
+      <label class="campo">Site <span class="nota">opcional</span><input id="c-url" type="url" value="${esc(c.url)}" placeholder="https://…"></label>
+      <label class="campo">Login<input id="c-usuario" type="text" autocomplete="off" value="${esc(c.usuario)}" placeholder="e-mail ou usuário"></label>
+      <label class="campo">Senha<div style="display:flex;gap:6px"><input id="c-senha" type="password" autocomplete="new-password" value="${esc(c.senha)}"><button type="button" class="btn pequeno" id="c-ver">Mostrar</button></div></label>
+    </div>
+    <label class="campo">Observações <span class="nota">opcional · ex.: 2FA no celular do Pedro, plano anual</span><textarea id="c-notas" rows="2">${esc(c.notas)}</textarea></label>
+    <div class="campo">Grupos com acesso${checks('ck-grupos', A.grupos, c.grupos)}</div>
+    <div class="campo">Pessoas com acesso individual${checks('ck-pessoas', [...A.usuarios].filter(u => u.ativo).sort(ordemNome).map(u => ({ id: u.uid, nome: u.nome })), c.pessoas)}
+      <span class="nota">Quem está marcado para “ver todas as ferramentas” também vê as senhas.</span></div>
+    <p class="sub" id="c-resumo"></p>
+    <p class="erro" hidden></p>
+    <div class="dlg-acoes">${id ? '<button type="button" class="btn perigo" id="c-excluir">Excluir</button>' : ''}
+      <div class="dir"><button type="button" class="btn" id="c-cancelar">Cancelar</button><button type="button" class="btn primario" id="c-salvar">Salvar</button></div></div>`);
+  const resumo = () => {
+    const sim = { grupos: marcados('.ck-grupos'), pessoas: marcados('.ck-pessoas') };
+    const quem = A.usuarios.filter(u => u.ativo && veSenha(u, sim));
+    $('c-resumo').textContent = `Vão ver esta senha: ${quem.length ? quem.map(u => u.nome.split(' ')[0]).join(', ') : 'ninguém'}.`;
+  };
+  $('dlg-in').onchange = resumo; resumo();
+  $('c-ver').onclick = () => { const i = $('c-senha'); i.type = i.type === 'password' ? 'text' : 'password'; $('c-ver').textContent = i.type === 'password' ? 'Mostrar' : 'Ocultar'; };
+  $('c-cancelar').onclick = fecharDlg;
+  if (id) $('c-excluir').onclick = () => {
+    if (!confirm(`Excluir a senha de “${c.servico}” do portal? Lembre de trocar a senha no serviço se alguém que saiu tinha acesso.`)) return;
+    A.senhas = A.senhas.filter(x => x.id !== id); fecharDlg(); mudou();
+  };
+  $('c-salvar').onclick = () => {
+    const servico = valor('c-servico'), url = valor('c-url');
+    if (!servico) return erroDlg('Diga de qual conta é a senha.');
+    if (url && !linkSeguro(url)) return erroDlg('O site precisa começar com https://');
+    if (!$('c-senha').value) return erroDlg('Preencha a senha.');
+    const dados = { servico, url, usuario: valor('c-usuario'), senha: $('c-senha').value, notas: $('c-notas').value.trim(), grupos: marcados('.ck-grupos'), pessoas: marcados('.ck-pessoas') };
+    if (id) Object.assign(c, dados); else A.senhas.push({ id: novoId('s'), ...dados });
     fecharDlg(); mudou();
   };
 }
@@ -387,7 +456,9 @@ function editarPessoa(uid) {
   if (!novo && !souEu) {
     $('p-excluir').onclick = () => {
       if (!confirm(`Excluir ${u.nome}? O acesso é cortado quando você publicar.`)) return;
-      A.usuarios = A.usuarios.filter(x => x.uid !== uid); fecharDlg(); mudou();
+      A.usuarios = A.usuarios.filter(x => x.uid !== uid);
+      A.senhas.forEach(c => c.pessoas = c.pessoas.filter(x => x !== uid));
+      fecharDlg(); mudou();
     };
     $('p-reset').onclick = async () => {
       if (!confirm(`Gerar uma nova senha para ${u.nome}? A senha atual para de funcionar quando você publicar.`)) return;
@@ -445,6 +516,7 @@ function editarGrupo(id) {
     A.grupos = A.grupos.filter(x => x.id !== id);
     A.usuarios.forEach(u => u.grupos = u.grupos.filter(x => x !== id));
     A.ferramentas.forEach(f => f.grupos = f.grupos.filter(x => x !== id));
+    A.senhas.forEach(c => c.grupos = c.grupos.filter(x => x !== id));
     fecharDlg(); mudou();
   };
   $('g-salvar').onclick = () => {
@@ -515,7 +587,8 @@ function erroGh(e) {
 function montarVault(u, Apub) {
   return {
     uid: u.uid, nome: u.nome, email: u.email, cargo: u.cargo, area: u.area,
-    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo, logo, unidade, senhaDash }) => ({ id, nome, desc, secao, area, url, tipo, logo, unidade, senhaDash })),
+    ferramentas: Apub.ferramentas.filter(f => ve(u, f)).map(({ id, nome, desc, secao, area, url, tipo, logo, unidade, senhaDash, ambiente }) => ({ id, nome, desc, secao, area, url, tipo, logo, unidade, senhaDash, ambiente })),
+    senhas: (Apub.senhas || []).filter(c => veSenha(u, c)).map(({ id, servico, url, usuario, senha, notas, logo }) => ({ id, servico, url, usuario, senha, notas, logo })),
     admin: u.admin ? Apub : undefined,
     publicado_em: Apub.publicado_em,
   };
@@ -590,13 +663,15 @@ $('abas').onclick = ev => {
   document.querySelectorAll('.aba').forEach(s => s.hidden = s.id !== 'aba-' + b.dataset.aba);
 };
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-ferr],[data-pessoa],[data-grupo]'); if (!t) return;
-  if (t.dataset.ferr) editarFerramenta(t.dataset.ferr);
+  const t = ev.target.closest('[data-ferr],[data-pessoa],[data-grupo],[data-senha]'); if (!t) return;
+  if (t.dataset.senha) editarSenha(t.dataset.senha);
+  else if (t.dataset.ferr) editarFerramenta(t.dataset.ferr);
   else if (t.dataset.pessoa) editarPessoa(t.dataset.pessoa);
   else editarGrupo(t.dataset.grupo);
 });
 $('nova-ferr').onclick = () => editarFerramenta();
 $('nova-pessoa').onclick = () => editarPessoa();
+$('nova-senha').onclick = () => editarSenha();
 $('novo-grupo').onclick = () => editarGrupo();
 $('btn-publicar').onclick = publicar;
 window.addEventListener('beforeunload', ev => { if (sujo) { ev.preventDefault(); ev.returnValue = ''; } });
@@ -620,7 +695,7 @@ function mostrarSetup() {
       if (atual.usuarios.length) throw Object.assign(new Error('ja'), { ja: true });
       const k = novaChave();
       const eu = { uid: novoId('u'), nome, email, cargo: '', area: '', grupos: [], extras: [], verTudo: true, admin: true, ativo: true, k, ...(await embrulhar(senha, k)) };
-      const Apub = { v: 1, versao_grupos: VERSAO_GRUPOS, github: { ...g, token }, grupos: structuredClone(GRUPOS_PADRAO), ferramentas: [], usuarios: [eu], publicado_em: new Date().toISOString() };
+      const Apub = { v: 1, versao_grupos: VERSAO_GRUPOS, github: { ...g, token }, grupos: structuredClone(GRUPOS_PADRAO), ferramentas: [], senhas: [], usuarios: [eu], publicado_em: new Date().toISOString() };
       await commitar(g, token, await montarArquivos(Apub), 'Portal: configuração inicial');
       $('form-setup').hidden = true; $('setup-ok').hidden = false;
     } catch (e) {
@@ -653,6 +728,7 @@ function mostrarSetup() {
   const r = ler(RASC);
   if (r && r.base === BASE) { A = r.A; sujo = true; }
   else { A = structuredClone(atual); if (r) { gravar(RASC, null); msg = 'Outro administrador publicou mudanças desde a sua última edição; o rascunho antigo foi descartado.'; } }
+  A.senhas ||= [];
   if (migrarGrupos(A)) { sujo = true; gravar(RASC, { base: BASE, A }); msg = 'Os grupos de acesso foram trocados pelas áreas da GRPP (Marketing, Criação, Labels, Universitário, Angatu, Corporate, Partnerships, Operações, Administrativo e NoBeat). Confira e clique em Publicar.'; }
   $('carregando').hidden = true; $('tela-admin').hidden = false;
   renderTudo(); if (msg) aviso(msg);

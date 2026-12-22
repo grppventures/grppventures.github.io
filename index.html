@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=202612211758">
+<link rel="stylesheet" href="assets/app.css?v=202612220848">
 </head>
 <body>
 
@@ -49,8 +49,9 @@
       <h1 id="ola"></h1>
       <p id="ola-sub" class="sub"></p>
     </div>
+    <nav class="ambientes" id="ambientes" hidden></nav>
     <div class="busca-linha">
-      <input id="busca" class="busca" type="search" placeholder="Buscar ferramenta ou evento…" autocomplete="off">
+      <input id="busca" class="busca" type="search" placeholder="Buscar ferramenta, evento ou senha…" autocomplete="off">
       <span class="dica-busca" id="dica-busca"></span>
     </div>
     <div id="secoes"></div>
@@ -58,15 +59,31 @@
   </main>
 </div>
 
+<div id="tela-ferramenta" class="visor" hidden>
+  <header class="visor-topo">
+    <button class="btn" type="button" id="visor-voltar">← Portal</button>
+    <div class="visor-nome" id="visor-nome"></div>
+    <a class="btn" id="visor-nova" target="_blank" rel="noopener">Abrir em nova aba ↗</a>
+  </header>
+  <iframe id="visor" title="Ferramenta"></iframe>
+</div>
+
 <dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
 
-<script src="assets/portal.js?v=202612211758"></script>
+<script src="assets/portal.js?v=202612220848"></script>
 <script>
 const SECOES = [
   ['rh', 'RH', 'Feedbacks, ouvidoria e assuntos de pessoas'],
   ['financeiro', 'Financeiro', 'Suas notas fiscais e pagamentos'],
   ['area', 'Área', 'Dashboards e ferramentas do seu time'],
 ];
+const ABAS = [
+  ['externos', 'Externos', 'Atalhos e dashboards compartilhados com terceiros'],
+  ['internos', 'Internos', 'Ferramentas da GRPP, abrem aqui dentro do portal'],
+  ['senhas', 'Senhas', 'Logins das contas da empresa'],
+];
+const abaDe = f => interno(f) ? 'internos' : 'externos';
+let ABA = (() => { try { return localStorage.getItem('grpp-prefs-aba') || ''; } catch { return ''; } })();
 const DIAS_AUTO_ARQUIVO = 15; // eventos realizados há mais de 15 dias vão sozinhos para Arquivados
 let VAULT = null, S = null, PREFS = null;
 const DADOS = {}; // id da ferramenta → { ok, d } dos dashboards de evento
@@ -97,10 +114,12 @@ function ordemItens(a, b) {
 const icone = f => logoValido(f.logo)
   ? `<span class="ic com-logo"><img src="${esc(RAIZ + f.logo)}" alt="" loading="lazy"></span>`
   : `<span class="ic">${esc(iniciais(f.nome))}</span>`;
-const botoesRodape = f => `<span class="ev-botoes"><span class="copiar" role="button" data-copiar="${esc(f.id)}">Copiar link</span><span class="abrir">Abrir dashboard ↗</span></span>`;
+const interno = f => f.ambiente === 'interno';
+const attrsLink = f => interno(f) ? `href="#abrir=${encodeURIComponent(f.id)}"` : `href="${esc(f.url)}" target="_blank" rel="noopener"`;
+const botoesRodape = f => `<span class="ev-botoes"><span class="copiar" role="button" data-copiar="${esc(f.id)}">Copiar link</span><span class="abrir">${interno(f) ? 'Abrir' : 'Abrir dashboard ↗'}</span></span>`;
 const botaoMais = f => `<button class="mais" type="button" data-menu="${esc(f.id)}" aria-label="Opções">⋯</button>`;
 function cardSimples(f, arq) {
-  return `<div style="position:relative"><a class="card s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
+  return `<div style="position:relative"><a class="card s-${esc(f.secao)}${arq ? ' arquivado' : ''}" ${attrsLink(f)}>
     ${icone(f)}
     <span class="tx"><b>${esc(f.nome)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}</span>
   </a>${botaoMais(f)}</div>`;
@@ -113,7 +132,7 @@ function cardEvento(f, arq) {
   const quando = dias == null ? '' : dias > 1 ? `faltam ${dias} dias` : dias === 1 ? 'é amanhã' : dias === 0 ? 'é hoje' : dias === -1 ? 'foi ontem' : `foi há ${-dias} dias`;
   const dataBR = d?.data ? d.data.split('-').reverse().join('/') : '';
   const pct = d?.meta && d.ingressos != null ? Math.min(100, d.ingressos / d.meta * 100) : null;
-  return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
+  return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" ${attrsLink(f)}>
     <div class="ev-topo">
       <div class="ev-id">${logoValido(f.logo) ? icone(f) : ''}<div><div class="ev-nome">${esc(d?.nome || f.nome.replace(/^dashboard\s+/i, ''))}</div>
         <div class="ev-data${sk}">${esc(dataBR || (carregando ? '00/00/0000' : f.desc || ''))}</div>
@@ -140,7 +159,7 @@ function cardPatrocinio(f, arq) {
   const chip = !d ? '' : faltam > 0 ? `<span class="ev-chip">${faltam} a realizar</span>` : '<span class="ev-chip passou">Contrato completo</span>';
   const dm = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
   const msgErro = st?.erro === 'precisa-senha' ? 'Dashboard protegido: informe a senha dele no Painel admin' : 'Não foi possível ler agora';
-  return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener">
+  return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" ${attrsLink(f)}>
     <div class="ev-topo">
       <div class="ev-id">${logo ? `<span class="ic com-logo${logoValido(f.logo) ? '' : ' escuro'}" data-ini="${ini}"><img src="${esc(logo)}" alt="" loading="lazy" onerror="const p=this.parentNode;if(p){p.classList.remove('com-logo');p.textContent=p.dataset.ini}"></span>` : `<span class="ic">${ini}</span>`}
         <div><div class="ev-nome">Patrocínio</div>
@@ -167,11 +186,25 @@ function grades(itens, arq) {
 // ---------- render ----------
 function render() {
   const q = $('busca').value.trim().toLowerCase();
-  const todas = (VAULT.ferramentas || []).filter(f => linkSeguro(f.url) && !removido(f));
+  const todasAmb = (VAULT.ferramentas || []).filter(f => linkSeguro(f.url) && !removido(f));
   const casa = f => !q || [f.nome, f.desc, f.area, DADOS[f.id]?.d?.nome].join(' ').toLowerCase().includes(q);
+  const casaSenha = c => !q || [c.servico, c.usuario, c.notas, c.url].join(' ').toLowerCase().includes(q);
+  // abas: só aparecem as que têm conteúdo para a pessoa
+  const conta = { internos: 0, externos: 0, senhas: (VAULT.senhas || []).filter(casaSenha).length };
+  const existe = { internos: false, externos: false, senhas: (VAULT.senhas || []).length > 0 };
+  for (const f of todasAmb) { existe[abaDe(f)] = true; if (casa(f) && (q || !arquivado(f))) conta[abaDe(f)]++; }
+  const visiveis = ABAS.filter(([id]) => existe[id]);
+  if (!visiveis.some(([id]) => id === ABA)) ABA = (visiveis[0] || ABAS[1])[0];
+  $('ambientes').hidden = visiveis.length < 2;
+  $('ambientes').innerHTML = visiveis.map(([id, nome, desc]) => `<button type="button" class="${id === ABA ? 'on' : ''}" data-aba="${id}" title="${esc(desc)}">${nome}<span class="cont">${conta[id]}</span></button>`).join('');
+  $('removidos').innerHTML = '';
+  if (ABA === 'senhas') { $('dica-busca').textContent = ''; return renderSenhas(q, casaSenha); }
+  const todas = todasAmb.filter(f => abaDe(f) === ABA);
   const ativas = todas.filter(f => !arquivado(f) && casa(f));
   const arquivadas = todas.filter(f => arquivado(f));
-  let html = '';
+  const descAba = ABAS.find(([id]) => id === ABA)[2];
+  let html = visiveis.length > 1 ? `<p class="aba-desc">${descAba}</p>` : '';
+  const vazioInicial = html;
   for (const [id, nome, desc] of SECOES) {
     const itens = ativas.filter(f => f.secao === id);
     if (!itens.length) continue;
@@ -187,15 +220,86 @@ function render() {
   }
   const arqAchados = q ? arquivadas.filter(casa) : [];
   if (arqAchados.length) html += `<section class="secao s-arquivo"><div class="secao-cab"><h2>Arquivados <span class="cont">${arqAchados.length}</span></h2><span class="secao-desc">Só aparecem na busca</span></div>${grades(arqAchados, true)}</section>`;
-  if (!html) html = todas.length
+  if (html === vazioInicial) html += todas.length
     ? `<p class="vazio">${q ? `Nada encontrado para “${esc(q)}”.` : 'Tudo arquivado por aqui. Use a busca para achar o que você arquivou.'}</p>`
     : `<p class="vazio">Ainda não há ferramentas liberadas para você. Fale com o administrador do portal.</p>`;
   $('secoes').innerHTML = html;
   $('dica-busca').textContent = !q && arquivadas.length ? `${arquivadas.length} ${arquivadas.length === 1 ? 'item arquivado aparece' : 'itens arquivados aparecem'} só na busca` : '';
-  const rem = (VAULT.ferramentas || []).filter(removido);
+  const rem = (VAULT.ferramentas || []).filter(f => removido(f) && abaDe(f) === ABA);
   $('removidos').innerHTML = rem.length ? `${rem.length} ${rem.length === 1 ? 'item removido' : 'itens removidos'} do seu painel · <button class="btn link" type="button" id="ver-removidos">ver e restaurar</button>` : '';
   if (rem.length) $('ver-removidos').onclick = mostrarRemovidos;
 }
+
+// ---------- cofre de senhas ----------
+// As senhas chegam cifradas no arquivo da pessoa (só as liberadas para ela). Para mostrar,
+// o portal pede a senha do portal de novo: protege quem deixou o computador logado.
+let COFRE_ABERTO = false, cofreTimer = null;
+const MIN_COFRE = 15;
+function renderSenhas(q, casaSenha) {
+  if (!COFRE_ABERTO) {
+    $('secoes').innerHTML = `<div class="cofre-trava">
+      <div class="cofre-ic">🔒</div>
+      <h3>Cofre de senhas</h3>
+      <p class="sub">Para ver os logins e senhas, confirme a sua senha do portal. O cofre fecha sozinho depois de ${MIN_COFRE} minutos.</p>
+      <form id="form-cofre"><input id="c-senha" type="password" autocomplete="current-password" placeholder="Sua senha do portal" required><button class="btn primario" id="c-btn" type="submit">Desbloquear</button></form>
+      <p class="erro" id="c-erro" hidden></p></div>`;
+    $('c-senha').focus();
+    $('form-cofre').onsubmit = async ev => {
+      ev.preventDefault();
+      const b = $('c-btn'); b.disabled = true; b.textContent = 'Conferindo…';
+      try {
+        const r = await abrirComSenha(await buscarArquivo(S.id), $('c-senha').value);
+        VAULT = r.vault; COFRE_ABERTO = true;
+        clearTimeout(cofreTimer); cofreTimer = setTimeout(() => { COFRE_ABERTO = false; if (ABA === 'senhas') render(); }, MIN_COFRE * 60000);
+        render();
+      } catch { $('c-erro').hidden = false; $('c-erro').textContent = 'Senha incorreta.'; b.disabled = false; b.textContent = 'Desbloquear'; }
+    };
+    return;
+  }
+  const lista = (VAULT.senhas || []).filter(casaSenha).sort((a, b) => a.servico.localeCompare(b.servico, 'pt-BR'));
+  $('secoes').innerHTML = `<p class="aba-desc">Logins das contas da empresa. <button class="btn link" type="button" id="c-fechar">Fechar cofre</button></p>`
+    + (lista.length ? `<div class="grade senhas">${lista.map(c => `
+      <div class="cred">
+        <div class="cred-topo">
+          <span class="ic">${logoValido(c.logo) ? `<img src="${esc(RAIZ + c.logo)}" alt="">` : esc(iniciais(c.servico))}</span>
+          <div class="cred-nome"><b>${esc(c.servico)}</b>${c.url && linkSeguro(c.url) ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir site ↗</a>` : ''}</div>
+        </div>
+        <div class="cred-linha"><span>Login</span><code>${esc(c.usuario || '—')}</code>${c.usuario ? `<button type="button" class="btn pequeno" data-cp-usuario="${esc(c.id)}">Copiar</button>` : ''}</div>
+        <div class="cred-linha"><span>Senha</span><code data-senha="${esc(c.id)}">••••••••••</code>
+          <button type="button" class="btn pequeno" data-ver="${esc(c.id)}">Mostrar</button><button type="button" class="btn pequeno" data-cp-senha="${esc(c.id)}">Copiar</button></div>
+        ${c.notas ? `<p class="cred-notas">${esc(c.notas)}</p>` : ''}
+      </div>`).join('')}</div>` : `<p class="vazio">${q ? `Nenhuma senha encontrada para “${esc(q)}”.` : 'Nenhuma senha liberada para você.'}</p>`);
+  $('c-fechar').onclick = () => { COFRE_ABERTO = false; clearTimeout(cofreTimer); render(); };
+}
+const credDe = id => (VAULT.senhas || []).find(c => c.id === id);
+
+// ---------- ferramentas internas: abrem dentro do portal ----------
+function abrirVisor(id) {
+  const f = (VAULT?.ferramentas || []).find(x => x.id === id);
+  if (!f || !interno(f) || !linkSeguro(f.url)) { fecharVisor(); return; }
+  $('visor-nome').innerHTML = `${icone(f)}<b>${esc(f.nome)}</b>`;
+  $('visor-nova').href = f.url;
+  if ($('visor').dataset.id !== id) { $('visor').src = f.url; $('visor').dataset.id = id; }
+  $('tela-portal').hidden = true; $('tela-ferramenta').hidden = false;
+  document.title = f.nome + ' · Portal GRPP Ventures';
+}
+function fecharVisor() {
+  $('tela-ferramenta').hidden = true;
+  if ($('visor').dataset.id) { $('visor').src = 'about:blank'; delete $('visor').dataset.id; }
+  if (VAULT) $('tela-portal').hidden = false;
+  document.title = 'Portal GRPP Ventures';
+}
+function seguirHash() {
+  const m = location.hash.match(/^#abrir=(.+)$/);
+  if (m && VAULT) abrirVisor(decodeURIComponent(m[1])); else fecharVisor();
+}
+addEventListener('hashchange', seguirHash);
+$('visor-voltar').onclick = () => { history.pushState(null, '', location.pathname); fecharVisor(); };
+$('ambientes').onclick = ev => {
+  const b = ev.target.closest('[data-aba]'); if (!b) return;
+  ABA = b.dataset.aba; try { localStorage.setItem('grpp-prefs-aba', ABA); } catch { }
+  render(); if (ABA !== 'senhas') carregarEventos();
+};
 
 // ---------- números ao vivo dos dashboards de evento ----------
 async function carregarEventos() {
@@ -272,17 +376,18 @@ function mostrarRemovidos() {
 }
 
 // ---------- copiar link ----------
-async function copiarLink(f) {
+async function copiarLink(f) { return copiarTexto(f.url, 'Link copiado. É só colar no WhatsApp ou no e-mail.'); }
+async function copiarTexto(texto, msg) {
   let ok = false;
-  try { await navigator.clipboard.writeText(f.url); ok = true; }
+  try { await navigator.clipboard.writeText(texto); ok = true; }
   catch {
-    const t = document.createElement('textarea'); t.value = f.url; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    const t = document.createElement('textarea'); t.value = texto; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
     document.body.appendChild(t); t.select(); t.setSelectionRange(0, t.value.length);
     try { ok = document.execCommand('copy'); } catch { }
     t.remove();
   }
-  if (ok) aviso('Link copiado. É só colar no WhatsApp ou no e-mail.');
-  else prompt('Copie o link:', f.url);
+  if (ok) aviso(msg);
+  else prompt('Copie:', texto);
 }
 function aviso(msg) {
   let t = $('toast');
@@ -292,6 +397,18 @@ function aviso(msg) {
 }
 
 document.addEventListener('click', ev => {
+  const k = ev.target.closest('[data-cp-usuario],[data-cp-senha],[data-ver]');
+  if (k) {
+    const c = credDe(k.dataset.cpUsuario || k.dataset.cpSenha || k.dataset.ver); if (!c || !COFRE_ABERTO) return;
+    if (k.dataset.cpUsuario) copiarTexto(c.usuario, 'Login copiado.');
+    else if (k.dataset.cpSenha) copiarTexto(c.senha, 'Senha copiada.');
+    else {
+      const el = document.querySelector(`[data-senha="${CSS.escape(c.id)}"]`), mostrando = k.textContent === 'Ocultar';
+      el.textContent = mostrando ? '••••••••••' : c.senha; k.textContent = mostrando ? 'Mostrar' : 'Ocultar';
+      if (!mostrando) setTimeout(() => { if (el.isConnected) { el.textContent = '••••••••••'; k.textContent = 'Mostrar'; } }, 20000);
+    }
+    return;
+  }
   const c = ev.target.closest('[data-copiar]');
   if (c) { ev.preventDefault(); ev.stopPropagation(); const f = VAULT.ferramentas.find(x => x.id === c.dataset.copiar); if (f) copiarLink(f); return; }
   const b = ev.target.closest('.mais');
@@ -317,9 +434,10 @@ function mostrarPortal() {
   $('btn-admin').hidden = !VAULT.admin;
   render();
   carregarEventos();
+  seguirHash();
 }
 $('busca').oninput = render;
-$('btn-sair').onclick = () => { sair(); VAULT = null; S = null; $('busca').value = ''; mostrarLogin(); };
+$('btn-sair').onclick = () => { COFRE_ABERTO = false; fecharVisor(); sair(); VAULT = null; S = null; $('busca').value = ''; mostrarLogin(); };
 
 $('form-login').onsubmit = async ev => {
   ev.preventDefault();
@@ -336,7 +454,7 @@ $('form-login').onsubmit = async ev => {
     salvarSessao(S, $('l-manter').checked);
     $('l-senha').value = '';
     if (new URLSearchParams(location.search).get('next') === 'admin' && VAULT.admin) { location.href = 'admin/'; return; }
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', location.pathname + (location.hash.startsWith('#abrir=') ? location.hash : ''));
     mostrarPortal();
   } catch (e) {
     erroLogin(e.message === 'cred' ? 'E-mail ou senha incorretos.' : 'Não foi possível conectar agora. Tente de novo em instantes.');
