@@ -129,16 +129,44 @@ async function dadosPatrocinio(url, senha) {
     if (e.data && e.data > hoje) return 'agendado';
     return e.pos_evento && e.pos_evento.url ? 'entregue' : 'realizado';
   };
-  const ev = (D.eventos || []).map(e => ({ ...e, st: status(e) }));
-  const feitos = ev.filter(e => e.st !== 'agendado');
-  const proximo = ev.filter(e => e.st === 'agendado' && e.data).sort((a, b) => a.data.localeCompare(b.data))[0];
+  // Marcas com mais de um contrato (ex.: Diageo: Johnnie Walker e Smirnoff Ice) trazem "contratos".
+  // Se o link aponta para um contrato (?c=<id>), a capa mostra só ele.
+  const pedido = new URL(url).searchParams.get('c');
+  const fontes = D.contratos && D.contratos.length
+    ? D.contratos.filter(c => !pedido || c.id === pedido).map(c => ({ nome: c.nome, eventos: c.eventos || [], unidade: c.unidade }))
+    : [{ nome: D.marca && D.marca.nome, eventos: D.eventos || [], unidade: D.unidade }];
+  const contratos = fontes.map(c => {
+    const ev = c.eventos.map(e => ({ ...e, st: status(e) }));
+    const feitos = ev.filter(e => e.st !== 'agendado');
+    const proximo = ev.filter(e => e.st === 'agendado' && e.data).sort((a, b) => a.data.localeCompare(b.data))[0];
+    const un = c.unidade;
+    return {
+      nome: c.nome, total: ev.length, entregues: ev.filter(e => e.st === 'entregue').length, realizados: feitos.length,
+      volume: feitos.filter(e => e.pax && e.volume != null).reduce((a, e) => a + e.volume, 0),
+      unidade: typeof un === 'string' ? un : un && un.nome ? un.nome : null,
+      proximo: proximo ? { nome: proximo.evento, data: proximo.data } : null,
+    };
+  });
+  const somar = k => contratos.reduce((a, c) => a + c[k], 0);
+  const proximo = contratos.map(c => c.proximo).filter(Boolean).sort((a, b) => a.data.localeCompare(b.data))[0] || null;
+  const logoNome = (pedido && D.contratos && (D.contratos.find(c => c.id === pedido) || {}).logo) || (D.marca && D.marca.logo) || 'marca';
   return {
-    nome: D.marca && D.marca.nome, periodo: D.periodo || '', unidade: D.unidade || null,
-    total: ev.length, entregues: ev.filter(e => e.st === 'entregue').length, realizados: feitos.length,
-    volume: feitos.filter(e => e.pax && e.volume != null).reduce((a, e) => a + e.volume, 0),
-    proximo: proximo ? { nome: proximo.evento, data: proximo.data } : null,
-    atualizado: D.atualizado_em || null, logo: base + 'marca.png',
+    nome: pedido && contratos[0] ? contratos[0].nome : D.marca && D.marca.nome, periodo: D.periodo || '',
+    contratos, total: somar('total'), entregues: somar('entregues'), realizados: somar('realizados'),
+    volume: contratos.length === 1 ? contratos[0].volume : null, unidade: contratos.length === 1 ? contratos[0].unidade : null,
+    proximo, atualizado: D.atualizado_em || null, logo: base + logoNome + '.png',
   };
+}
+
+// Logo que vem do dashboard: fundo escuro se o logo for claro (feito para fundo escuro), branco se for escuro/colorido.
+function fundoDoLogo(img) {
+  try {
+    const c = document.createElement('canvas'), w = c.width = Math.min(64, img.naturalWidth || 64), h = c.height = Math.min(64, img.naturalHeight || 64);
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data; let soma = 0, n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) { soma += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; n++; }
+    if (n && soma / n > 170) img.parentNode && img.parentNode.classList.add('escuro');
+  } catch { }
 }
 
 const brlCurto = v => v == null ? '—' : v >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi'

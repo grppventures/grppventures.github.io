@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=202612220848">
+<link rel="stylesheet" href="assets/app.css?v=202612231630">
 </head>
 <body>
 
@@ -70,7 +70,7 @@
 
 <dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
 
-<script src="assets/portal.js?v=202612220848"></script>
+<script src="assets/portal.js?v=202612231630"></script>
 <script>
 const SECOES = [
   ['rh', 'RH', 'Feedbacks, ouvidoria e assuntos de pessoas'],
@@ -161,13 +161,19 @@ function cardPatrocinio(f, arq) {
   const msgErro = st?.erro === 'precisa-senha' ? 'Dashboard protegido: informe a senha dele no Painel admin' : 'Não foi possível ler agora';
   return `<div style="position:relative"><a class="card evento s-${esc(f.secao)}${arq ? ' arquivado' : ''}" ${attrsLink(f)}>
     <div class="ev-topo">
-      <div class="ev-id">${logo ? `<span class="ic com-logo${logoValido(f.logo) ? '' : ' escuro'}" data-ini="${ini}"><img src="${esc(logo)}" alt="" loading="lazy" onerror="const p=this.parentNode;if(p){p.classList.remove('com-logo');p.textContent=p.dataset.ini}"></span>` : `<span class="ic">${ini}</span>`}
+      <div class="ev-id">${logo ? `<span class="ic com-logo" data-ini="${ini}"><img src="${esc(logo)}" alt="" loading="lazy"${logoValido(f.logo) ? '' : ' onload="fundoDoLogo(this)"'} onerror="const p=this.parentNode;if(p){p.classList.remove('com-logo');p.textContent=p.dataset.ini}"></span>` : `<span class="ic">${ini}</span>`}
         <div><div class="ev-nome">Patrocínio</div>
         <div class="ev-data">${esc(d?.nome || f.nome.replace(/^dashboard\s+(d[aoe]s?\s+)?/i, ''))}</div>
         <div class="ev-quando">${esc(d?.periodo || f.desc || '')}</div></div></div>
       ${chip}
     </div>
-    ${falhou ? `<div class="ev-num"><span>Números</span><b style="font-size:13px;font-weight:500;color:var(--text3)">${msgErro}</b></div>` : `
+    ${falhou ? `<div class="ev-num"><span>Números</span><b style="font-size:13px;font-weight:500;color:var(--text3)">${msgErro}</b></div>` : d && d.contratos.length > 1 ? `
+    <div class="contratos-capa">${d.contratos.map(c => `
+      <div class="ct-linha">
+        <div class="ct-nome"><b>${esc(c.nome)}</b><span>${c.entregues}/${c.total} entregues</span></div>
+        <div class="ct-vol"><b>${numBR(c.volume)}</b> <small>${esc(c.unidade || f.unidade || 'garrafas')}</small></div>
+        <div class="ev-barra"><i style="width:${(c.total ? c.entregues / c.total * 100 : 0).toFixed(1)}%"></i></div>
+      </div>`).join('')}</div>` : `
     <div class="ev-nums">
       <div class="ev-num"><span>Eventos entregues</span><b class="${sk}">${carregando ? '00/00' : `${d.entregues}<small>/${d.total}</small>`}</b></div>
       <div class="ev-num"><span>Volume</span><b class="${sk}">${carregando ? '0.000' : numBR(d.volume)} <small>${esc(unidade)}</small></b></div>

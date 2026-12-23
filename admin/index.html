@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/app.css?v=202612220848">
+<link rel="stylesheet" href="../assets/app.css?v=202612231630">
 </head>
 <body>
 
@@ -124,7 +124,7 @@
 <dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
 <datalist id="dl-areas"></datalist>
 
-<script src="../assets/portal.js?v=202612220848"></script>
+<script src="../assets/portal.js?v=202612231630"></script>
 <script>
 const RASC = 'grpp-portal-rascunho', PUB = 'grpp-portal-ultima-publicacao';
 const GRUPOS_PADRAO = [
@@ -155,8 +155,8 @@ function migrarGrupos(A) {
 // Sem logo próprio, o dashboard de patrocínio usa o marca.png que já está na pasta da marca.
 const logoAuto = f => { try { return ehPatrocinio(f) && linkSeguro(f.url) ? baseDoLink(f.url) + 'marca.png' : ''; } catch { return ''; } };
 const srcLogo = f => f.logoPendente || (logoValido(f.logo) ? RAIZ + f.logo : '') || logoAuto(f);
-const imgOuIniciais = (src, nome) => `<img src="${esc(src)}" alt="" onerror="if(this.parentNode)this.parentNode.textContent='${esc(iniciais(nome)).replace(/'/g, '')}'">`;
-const miniLogo = f => { const s = srcLogo(f); return `<span class="logo-mini${s && s === logoAuto(f) ? ' escuro' : ''}">${s ? imgOuIniciais(s, f.nome) : esc(iniciais(f.nome))}</span>`; };
+const imgOuIniciais = (src, nome) => `<img src="${esc(src)}" alt="" onload="fundoDoLogo(this)" onerror="if(this.parentNode)this.parentNode.textContent='${esc(iniciais(nome)).replace(/'/g, '')}'">`;
+const miniLogo = f => { const s = srcLogo(f); return `<span class="logo-mini">${s ? imgOuIniciais(s, f.nome) : esc(iniciais(f.nome))}</span>`; };
 // Reduz a imagem para no máximo 256 px e converte para WebP (ou PNG), mantendo a transparência.
 async function processarLogo(arq) {
   if (arq.size > 10e6) throw new Error('grande');
@@ -321,7 +321,7 @@ function editarFerramenta(id) {
     const mostrar = proprio || logoAuto({ ...f, url: valor('f-url'), tipo: $('f-tipo').value });
     const nome = valor('f-nome') || f.nome || '?';
     $('f-logo-prev').innerHTML = mostrar ? imgOuIniciais(mostrar, nome) : `<span>${esc(iniciais(nome))}</span>`;
-    $('f-logo-prev').classList.toggle('escuro', !!mostrar && !proprio); // logo do dashboard de marca é feito para fundo escuro
+    $('f-logo-prev').classList.remove('escuro');
     $('f-logo-tirar').hidden = !proprio;
   };
   prevLogo();
