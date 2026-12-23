@@ -1,4 +1,5 @@
 :root {
+  --hold: #121513; --hold-bg: #E9ECEA;
   --bg: #F4F6F5; --surface: #FFFFFF; --surface2: #F7F8F7; --surface3: #EEF1EF;
   --border: #E3E7E4; --border2: #D3D9D5;
   --text: #121513; --text2: #59615C; --text3: #8B938E;
@@ -73,6 +74,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .secao-cab { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .secao h2 { font-size: 12px; font-weight: 700; color: var(--text); text-transform: uppercase; letter-spacing: 1.4px; display: flex; align-items: center; gap: 9px; }
 .secao h2::before { content: ''; width: 8px; height: 8px; border-radius: 3px; background: var(--acc); }
+.secao.s-holding h2::before { background: var(--hold); }
 .secao.s-rh h2::before { background: var(--rh); }
 .secao.s-financeiro h2::before { background: var(--fin); }
 .secao.s-arquivo h2::before { background: var(--text3); }
@@ -88,6 +90,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .card:hover { box-shadow: var(--sombra2); transform: translateY(-1px); border-color: var(--border2); }
 .card:hover::before { opacity: 1; }
 .card .ic { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; background: var(--acc-soft); color: var(--acc); }
+.card.s-holding .ic { background: var(--hold-bg); color: var(--hold); }
 .card.s-rh .ic { background: var(--rh-bg); color: var(--rh); }
 .card.s-financeiro .ic { background: var(--fin-bg); color: var(--fin); }
 .card .ic.com-logo, .ev-id .ic.com-logo { background: #fff; border: 1px solid var(--border); padding: 6px; }
@@ -221,6 +224,7 @@ td small { display: block; color: var(--text3); font-size: 12px; margin-top: 2px
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 99px; background: var(--surface3); color: var(--text2); white-space: nowrap; }
 .chip.acc { background: var(--acc-soft); color: var(--acc); }
+.chip.hold { background: var(--hold-bg); color: var(--hold); }
 .chip.rh { background: var(--rh-bg); color: var(--rh); }
 .chip.fin { background: var(--fin-bg); color: var(--fin); }
 .chip.ok { background: var(--good-bg); color: var(--good); }

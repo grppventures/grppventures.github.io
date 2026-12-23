@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/app.css?v=202612231630">
+<link rel="stylesheet" href="../assets/app.css?v=202612231759">
 </head>
 <body>
 
@@ -124,7 +124,7 @@
 <dialog id="dlg"><div class="dlg-in" id="dlg-in"></div></dialog>
 <datalist id="dl-areas"></datalist>
 
-<script src="../assets/portal.js?v=202612231630"></script>
+<script src="../assets/portal.js?v=202612231759"></script>
 <script>
 const RASC = 'grpp-portal-rascunho', PUB = 'grpp-portal-ultima-publicacao';
 const GRUPOS_PADRAO = [
@@ -175,7 +175,7 @@ const AREAS = () => A.grupos.filter(g => g.id !== 'todos');
 const grupoDaArea = nome => AREAS().find(g => g.nome === nome)?.id;
 const opcoesArea = (atual, vazio) => `<option value="">${vazio}</option>` + AREAS().map(g => `<option ${g.nome === atual ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')
   + (atual && !AREAS().some(g => g.nome === atual) ? `<option selected>${esc(atual)}</option>` : '');
-const ORDEM_SECAO = { rh: 0, financeiro: 1, area: 2 };
+const ORDEM_SECAO = { holding: 0, rh: 1, financeiro: 2, area: 3 };
 let A = null, EU = null, BASE = null, sujo = false;
 
 // ---------- utilidades ----------
@@ -188,7 +188,8 @@ const nomeGrupo = id => A.grupos.find(g => g.id === id)?.nome || id;
 const ve = (u, f) => u.verTudo || f.grupos.includes('todos') || f.grupos.some(g => u.grupos.includes(g)) || (u.extras || []).includes(f.id);
 const ordemFerr = (a, b) => ORDEM_SECAO[a.secao] - ORDEM_SECAO[b.secao] || (a.area || '').localeCompare(b.area || '', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR');
 const ordemNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
-const chipSecao = f => f.secao === 'rh' ? '<span class="chip rh">RH</span>'
+const chipSecao = f => f.secao === 'holding' ? '<span class="chip hold">Holding</span>'
+  : f.secao === 'rh' ? '<span class="chip rh">RH</span>'
   : f.secao === 'financeiro' ? '<span class="chip fin">Financeiro</span>'
   : `<span class="chip acc">Área · ${esc(f.area || 'Geral')}</span>`;
 const marcados = sel => [...$('dlg-in').querySelectorAll(sel + ' input:checked')].map(i => i.value);
@@ -208,7 +209,7 @@ function checks(classe, itens, sel, extra = '') {
 function itensFerramentas() {
   const out = []; let ult = null;
   for (const f of [...A.ferramentas].sort(ordemFerr)) {
-    const t = f.secao === 'area' ? 'Área · ' + (f.area || 'Geral') : f.secao === 'rh' ? 'RH' : 'Financeiro';
+    const t = f.secao === 'area' ? 'Área · ' + (f.area || 'Geral') : f.secao === 'holding' ? 'Holding' : f.secao === 'rh' ? 'RH' : 'Financeiro';
     if (t !== ult) { out.push({ titulo: t }); ult = t; }
     out.push({ id: f.id, nome: f.nome });
   }
@@ -278,7 +279,7 @@ function editarFerramenta(id) {
     <label class="campo">Descrição <span class="nota">opcional, aparece embaixo do nome</span><input id="f-desc" type="text" value="${esc(f.desc)}"></label>
     <div class="duas">
       <label class="campo">Seção
-        <select id="f-secao">${[['rh', 'RH · feedbacks, ouvidoria'], ['financeiro', 'Financeiro · NFs, pagamentos'], ['area', 'Área']].map(([v, n]) => `<option value="${v}" ${f.secao === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <select id="f-secao">${[['holding', 'Holding · ferramentas gerais (Trello, Envato…)'], ['rh', 'RH · feedbacks, ouvidoria'], ['financeiro', 'Financeiro · NFs, pagamentos'], ['area', 'Área']].map(([v, n]) => `<option value="${v}" ${f.secao === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
       </label>
       <label class="campo" id="f-area-c">Área<select id="f-area">${opcoesArea(f.area, 'Escolha a área')}</select></label>
     </div>
